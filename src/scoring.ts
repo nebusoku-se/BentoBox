@@ -21,9 +21,13 @@ export interface ScoreResult {
   overflow: number;
   spilled: number;
   count: number;
+  /** 箱に残った食材の数（id ごと） */
+  counts: Map<string, number>;
+  shares: Record<ColorTag, number>;
+  nut: Record<NutriTag, number>;
 }
 
-const COLORS: ColorTag[] = ['white', 'brown', 'yellow', 'red', 'green'];
+export const COLORS: ColorTag[] = ['white', 'brown', 'yellow', 'red', 'green'];
 
 const COMBOS: { name: string; need: string[][] }[] = [
   { name: '日の丸コンボ', need: [['rice', 'onigiri'], ['ume']] },
@@ -37,6 +41,22 @@ const COMBOS: { name: string; need: string[][] }[] = [
   { name: '彩り野菜', need: [['broccoli'], ['corn', 'tomato']] },
 ];
 
+/** 成立しているコンボ名 */
+export function findCombos(counts: Map<string, number>): string[] {
+  const has = (id: string) => (counts.get(id) ?? 0) > 0;
+  return COMBOS.filter((c) => c.need.every((alts) => alts.some(has))).map((c) => c.name);
+}
+
+/** 食材リストの色の割合 */
+export function colorShares(defs: FoodDef[]): Record<ColorTag, number> {
+  const col: Record<ColorTag, number> = { white: 0, brown: 0, yellow: 0, red: 0, green: 0 };
+  for (const d of defs)
+    for (const c of Object.keys(d.colors) as ColorTag[]) col[c] += (d.colors[c] ?? 0) * d.amount;
+  const t = COLORS.reduce((a, c) => a + col[c], 0);
+  if (t > 0) for (const c of COLORS) col[c] /= t;
+  return col;
+}
+
 const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
 
 export function scoreBento(input: ScoreInput): ScoreResult {
@@ -46,7 +66,6 @@ export function scoreBento(input: ScoreInput): ScoreResult {
   const spilled = input.items.filter((i) => i.state === 'out').length;
   const counts = new Map<string, number>();
   for (const i of kept) counts.set(i.def.id, (counts.get(i.def.id) ?? 0) + 1);
-  const has = (id: string) => (counts.get(id) ?? 0) > 0;
 
   // ① 栄養
   const nut: Record<NutriTag, number> = { staple: 0, main: 0, veg: 0 };
@@ -68,7 +87,7 @@ export function scoreBento(input: ScoreInput): ScoreResult {
 
   // ② おいしさ
   const kinds = new Set(edible.map((i) => i.def.id)).size;
-  const combos = COMBOS.filter((c) => c.need.every((alts) => alts.some(has))).map((c) => c.name);
+  const combos = findCombos(counts);
   let taste = Math.min(15, kinds * 2.5) + Math.min(10, combos.length * 3.5);
   if (edible.length >= 6) {
     let maxShare = 0;
@@ -79,15 +98,9 @@ export function scoreBento(input: ScoreInput): ScoreResult {
   taste = clamp(taste, 0, 25);
 
   // ③ 色合い
-  const col: Record<ColorTag, number> = { white: 0, brown: 0, yellow: 0, red: 0, green: 0 };
-  for (const i of kept)
-    for (const c of Object.keys(i.def.colors) as ColorTag[])
-      col[c] += (i.def.colors[c] ?? 0) * i.def.amount;
-  const ct = COLORS.reduce((s, c) => s + col[c], 0);
+  const shares = colorShares(kept.map((i) => i.def));
   let color = 0;
-  const shares: Record<ColorTag, number> = { white: 0, brown: 0, yellow: 0, red: 0, green: 0 };
-  if (ct > 0) {
-    for (const c of COLORS) shares[c] = col[c] / ct;
+  if (kept.length > 0) {
     const present = COLORS.filter((c) => shares[c] >= 0.05).length;
     color = [0, 4, 9, 15, 20, 25][present];
     const maxShare = Math.max(...COLORS.map((c) => shares[c]));
@@ -134,6 +147,9 @@ export function scoreBento(input: ScoreInput): ScoreResult {
     overflow,
     spilled,
     count: input.items.length,
+    counts,
+    shares,
+    nut,
   };
 }
 

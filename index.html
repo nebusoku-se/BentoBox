@@ -12,6 +12,16 @@
       content="好きな弁当箱に、好きなおかずをポコポコ詰めて採点されるミニチュア弁当ゲーム。"
     />
     <title>ぽこぽこ弁当</title>
+    <link rel="icon" href="./favicon.svg" type="image/svg+xml" />
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://nebusoku-se.github.io/BentoBox/" />
+    <meta property="og:title" content="ぽこぽこ弁当 / BENTO BOX!" />
+    <meta
+      property="og:description"
+      content="好きな弁当箱に、好きなおかずをポコポコ詰めて採点されるミニチュア弁当ゲーム。"
+    />
+    <meta property="og:image" content="https://nebusoku-se.github.io/BentoBox/ogp.png?v=1" />
+    <meta name="twitter:card" content="summary_large_image" />
   </head>
   <body>
     <canvas id="c"></canvas>
@@ -36,6 +46,11 @@
             <svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7" /></svg>
           </button>
         </div>
+        <div class="mode-select">
+          <button id="mode-free" class="mode-btn">フリー</button>
+          <button id="mode-theme" class="mode-btn"></button>
+        </div>
+        <div id="theme-preview"></div>
         <button id="start" class="main-btn">この弁当箱でつくる</button>
         <button id="sound" class="sub-btn"></button>
       </div>
@@ -59,10 +74,26 @@
           </svg>
           <span>リセット</span>
         </button>
-        <div id="count">0/50</div>
+        <div id="status">
+          <div id="dots">
+            <i id="dot-white"></i><i id="dot-brown"></i><i id="dot-yellow"></i><i id="dot-red"></i
+            ><i id="dot-green"></i>
+          </div>
+          <div id="count">0/50</div>
+        </div>
         <button id="finish" class="finish-btn">完成！</button>
       </div>
+      <div id="theme-banner" class="hidden"></div>
       <div id="hint"></div>
+      <div id="combo"></div>
+      <button id="push" class="push-fab" aria-label="ぎゅっと押し込む">
+        <svg viewBox="0 0 24 24">
+          <path d="M12 3v11" />
+          <path d="M7 10l5 5 5-5" />
+          <path d="M5 20h14" />
+        </svg>
+        <span>ぎゅっ</span>
+      </button>
       <div class="bottombar">
         <div id="tray"></div>
         <div id="cancel-zone">ここで離すと取りやめ</div>

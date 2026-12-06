@@ -3,7 +3,8 @@ import { Game } from './game';
 import { BOXES } from './boxes';
 import { FOODS, type FoodDef } from './foods';
 import { makeThumbs } from './thumbs';
-import { scoreBento, type ScoreResult } from './scoring';
+import { colorShares, COLORS, findCombos, scoreBento, type ScoreResult } from './scoring';
+import { todayLabel, todaysTheme, type Theme } from './themes';
 import { buildCard, HASHTAG } from './card';
 import { waitFonts } from './fontwait';
 import * as sfx from './audio';
@@ -38,7 +39,10 @@ function updateInsets(): void {
     const panel = document.querySelector('.title-panel')!.getBoundingClientRect();
     game.insets = { top: logo.bottom + 4, bottom: h - panel.top + 4 };
   } else if (game.mode === 'play') {
-    const top = document.querySelector('.topbar')!.getBoundingClientRect();
+    const banner = $('theme-banner');
+    const top = (
+      banner.classList.contains('hidden') ? document.querySelector('.topbar')! : banner
+    ).getBoundingClientRect();
     const bottom = document.querySelector('.bottombar')!.getBoundingClientRect();
     game.insets = { top: top.bottom + 6, bottom: h - bottom.top + 6 };
   } else {
@@ -90,12 +94,36 @@ $('sound').addEventListener('click', () => {
 });
 $('start').addEventListener('click', () => startPlay());
 
+// お題モード
+let theme: Theme | null = null;
+const daily = todaysTheme();
+$('mode-theme').innerHTML = `今日のお題 <small>${todayLabel()}</small>`;
+function setMode(useTheme: boolean): void {
+  theme = useTheme ? daily : null;
+  $('mode-free').classList.toggle('on', !useTheme);
+  $('mode-theme').classList.toggle('on', useTheme);
+  $('theme-preview').textContent = useTheme ? `「${daily.name}」 ${daily.hint}` : '';
+}
+$('mode-free').addEventListener('click', () => {
+  setMode(false);
+  sfx.click();
+});
+$('mode-theme').addEventListener('click', () => {
+  setMode(true);
+  sfx.click();
+});
+setMode(false);
+
 function startPlay(): void {
   sfx.initAudio();
   sfx.select();
   $('title').classList.add('hidden');
   $('hud').classList.remove('hidden');
   game.startPlay();
+  const banner = $('theme-banner');
+  banner.classList.toggle('hidden', !theme);
+  if (theme) banner.innerHTML = `<b>お題</b>${theme.name}<small>${theme.hint}</small>`;
+  knownCombos = new Set();
   updateInsets();
   updateHud();
   setHint('下のトレイから食材を選んでね');
@@ -117,15 +145,12 @@ const thumbs = makeThumbs(FOODS);
 const tray = $('tray');
 const foodBtns = new Map<string, HTMLButtonElement>();
 
-// 押し込みツール（トレイの先頭）
-const pushBtn = document.createElement('button');
-pushBtn.className = 'food-btn push-btn';
-pushBtn.innerHTML = `<svg viewBox="0 0 24 24"><path d="M12 3v11" /><path d="M7 10l5 5 5-5" /><path d="M5 20h14" /></svg><span>ぎゅっ</span>`;
+// 押し込みツール（いつでも押せる丸ボタン）
+const pushBtn = $<HTMLButtonElement>('push');
 pushBtn.addEventListener('click', () => {
   sfx.initAudio();
   setPush(!game.pushMode);
 });
-tray.appendChild(pushBtn);
 
 function setPush(on: boolean): void {
   if (on) selectFood(null);
@@ -178,6 +203,33 @@ function updateHud(): void {
   $<HTMLButtonElement>('tilt').disabled = !game.selected;
   $('rotate').querySelector('span')!.textContent = `回転 ${game.rotationDeg}°`;
   $('tilt').classList.toggle('on', game.isTilted);
+
+  // 5色のチップ
+  const defs = game.placed.map((p) => p.def);
+  const shares = colorShares(defs);
+  for (const c of COLORS) $(`dot-${c}`).classList.toggle('on', shares[c] >= 0.05);
+
+  // コンボが新しく成立したら知らせる
+  const counts = new Map<string, number>();
+  for (const d of defs) counts.set(d.id, (counts.get(d.id) ?? 0) + 1);
+  const combos = new Set(findCombos(counts));
+  for (const c of combos) {
+    if (!knownCombos.has(c) && game.mode === 'play') {
+      comboPop(c);
+      break;
+    }
+  }
+  knownCombos = combos;
+}
+
+let knownCombos = new Set<string>();
+function comboPop(name: string): void {
+  const el = $('combo');
+  el.textContent = `${name}！`;
+  el.classList.remove('go');
+  void el.offsetWidth;
+  el.classList.add('go');
+  sfx.combo();
 }
 
 // 置くのをやめる領域（下のトレイ）
@@ -253,8 +305,13 @@ function finish(): void {
 
 // ---------- 結果 ----------
 
+game.onLid = (floating) => {
+  if (floating) toast('フタが浮いてる！', 1200);
+};
+
 let cardBlob: Blob | null = null;
 let lastResult: ScoreResult | null = null;
+let themeResult: { name: string; cleared: boolean } | null = null;
 
 game.onShot = (photo) => {
   sfx.shutter();
@@ -266,12 +323,15 @@ game.onShot = (photo) => {
   lastResult = result;
   const boxDef = BOXES[game.boxIndex];
   void waitFonts().then(() => {
-    const card = buildCard(photo, result, boxDef.name);
+    const cleared = theme ? theme.judge(result) : false;
+    themeResult = theme ? { name: theme.name, cleared } : null;
+    const card = buildCard(photo, result, boxDef.name, themeResult);
     const wrap = $('card-wrap');
     wrap.innerHTML = '';
     wrap.appendChild(card);
     const prev = save.best[boxDef.id] ?? 0;
     const extra: string[] = [];
+    if (themeResult) extra.push(cleared ? 'お題クリア！' : `お題失敗…（${theme!.hint}）`);
     if (result.combos.length) extra.push(`コンボ：${result.combos.join('・')}`);
     if (result.total > prev) {
       save.best[boxDef.id] = result.total;
@@ -288,7 +348,10 @@ game.onShot = (photo) => {
 
 function shareText(): string {
   const r = lastResult!;
-  return `『${r.title}』${r.total}点のお弁当ができました！ ${HASHTAG}`;
+  const t = themeResult
+    ? `今日のお題「${themeResult.name}」${themeResult.cleared ? 'クリア！' : '失敗…'}\n`
+    : '';
+  return `${t}『${r.title}』${r.total}点のお弁当ができました！ ${HASHTAG}`;
 }
 
 function pageUrl(): string {

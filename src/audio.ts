@@ -106,6 +106,28 @@ export function squish(): void {
   noise(t, 0.12, 0.08, 'lowpass', 700);
 }
 
+/** フタの「パタン」。浮いたときは「ガタッ」 */
+export function lid(floating: boolean): void {
+  const c = ready();
+  if (!c) return;
+  const t = c.currentTime;
+  tone('sine', 180, 70, t, 0.22, 0.45, 0.003);
+  noise(t, 0.08, 0.3, 'lowpass', 1200);
+  if (floating) {
+    tone('square', 140, 90, t + 0.12, 0.08, 0.12, 0.002);
+    tone('square', 120, 80, t + 0.24, 0.08, 0.1, 0.002);
+    noise(t + 0.12, 0.06, 0.2, 'bandpass', 900, 2);
+  }
+}
+
+/** コンボ成立の「ピロリン」 */
+export function combo(): void {
+  const c = ready();
+  if (!c) return;
+  const t = c.currentTime;
+  [784, 988, 1319].forEach((f, i) => tone('triangle', f, f, t + i * 0.07, 0.18, 0.16, 0.005));
+}
+
 /** 回転の「カチッ」 */
 export function click(): void {
   const c = ready();

@@ -262,3 +262,30 @@ export function disposeBento(b: Bento, world: CANNON.World): void {
     }
   });
 }
+
+/** フタ（底面が y=0） */
+export function buildLid(def: BoxDef): THREE.Group {
+  const g = new THREE.Group();
+  const mat = def.material();
+  const geo = new THREE.ExtrudeGeometry(toShape(def.outline(-def.wall - 0.12)), {
+    depth: 0.5,
+    bevelEnabled: true,
+    bevelThickness: 0.3,
+    bevelSize: 0.3,
+    bevelSegments: 4,
+    curveSegments: 12,
+  });
+  geo.rotateX(-Math.PI / 2);
+  geo.translate(0, 0.3, 0);
+  const lid = new THREE.Mesh(geo, mat);
+  lid.castShadow = lid.receiveShadow = true;
+  g.add(lid);
+  const knob = new THREE.Mesh(
+    new RoundedBoxGeometry(3.2, 0.5, 1.4, 2, 0.24),
+    new THREE.MeshStandardMaterial({ color: '#fff7ef', roughness: 0.4, metalness: 0 }),
+  );
+  knob.position.y = 1.3;
+  knob.castShadow = true;
+  g.add(knob);
+  return g;
+}

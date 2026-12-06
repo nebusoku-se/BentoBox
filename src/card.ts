@@ -41,6 +41,7 @@ export function buildCard(
   photo: HTMLCanvasElement,
   r: ScoreResult,
   boxName: string,
+  theme: { name: string; cleared: boolean } | null = null,
 ): HTMLCanvasElement {
   const W = 1080;
   const H = 1440;
@@ -87,6 +88,37 @@ export function buildCard(
   ctx.clip();
   ctx.drawImage(photo, px, py, pw, ph);
   ctx.restore();
+
+  // お題のハンコ
+  if (theme) {
+    ctx.save();
+    ctx.translate(px + 150, py + 120);
+    ctx.rotate(-0.18);
+    const col = theme.cleared ? '#e5533d' : '#8f8378';
+    ctx.globalAlpha = 0.92;
+    ctx.fillStyle = 'rgba(255,255,255,0.82)';
+    ctx.beginPath();
+    ctx.arc(0, 0, 104, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = col;
+    ctx.lineWidth = 8;
+    ctx.beginPath();
+    ctx.arc(0, 0, 96, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.arc(0, 0, 84, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.fillStyle = col;
+    ctx.textAlign = 'center';
+    ctx.font = `800 22px ${FONT}`;
+    ctx.fillText('今日のお題', 0, -40);
+    fitText(ctx, theme.name, 128, 26);
+    ctx.fillText(theme.name, 0, -6);
+    ctx.font = `800 46px ${FONT}`;
+    ctx.fillText(theme.cleared ? 'クリア' : 'おしい', 0, 50);
+    ctx.restore();
+  }
 
   // スーパーのお弁当ラベル風シール
   ctx.save();

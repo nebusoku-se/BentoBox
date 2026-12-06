@@ -7,6 +7,48 @@
 import { BOXES } from './boxes';
 import { FOODS, FOOD_BY_ID } from './foods';
 import type { api as Api } from './main';
+import { FONT, waitFonts } from './fontwait';
+
+/** OGP 画像（1200×630）を作る */
+async function makeOgp(api: typeof Api): Promise<string> {
+  await waitFonts();
+  const photo = api.game.photo(760, 600);
+  const c = document.createElement('canvas');
+  c.width = 1200;
+  c.height = 630;
+  const ctx = c.getContext('2d')!;
+  ctx.fillStyle = '#fbf1e4';
+  ctx.fillRect(0, 0, 1200, 630);
+  ctx.fillStyle = 'rgba(232,180,140,0.2)';
+  for (let x = 0; x < 1200; x += 90) ctx.fillRect(x, 0, 45, 630);
+  for (let y = 0; y < 630; y += 90) ctx.fillRect(0, y, 1200, 45);
+  ctx.save();
+  ctx.beginPath();
+  ctx.roundRect(30, 30, 680, 570, 36);
+  ctx.clip();
+  ctx.drawImage(photo, 30 - 40, 30 - 15, 760, 600);
+  ctx.restore();
+  ctx.textAlign = 'center';
+  const cx = 955;
+  ctx.lineJoin = 'round';
+  ctx.font = `800 76px ${FONT}`;
+  ctx.strokeStyle = '#fff';
+  ctx.lineWidth = 14;
+  ctx.strokeText('ぽこぽこ', cx, 215);
+  ctx.strokeText('弁当', cx, 305);
+  ctx.fillStyle = '#e5703f';
+  ctx.fillText('ぽこぽこ', cx, 215);
+  ctx.fillText('弁当', cx, 305);
+  ctx.fillStyle = '#b88866';
+  ctx.font = `800 26px ${FONT}`;
+  ctx.fillText('B E N T O   B O X !', cx, 360);
+  ctx.fillStyle = '#6b5444';
+  ctx.font = `800 25px ${FONT}`;
+  ctx.fillText('ポコポコ詰めて、', cx, 440);
+  ctx.fillText('100点満点で採点される', cx, 478);
+  ctx.fillText('ミニチュア弁当ゲーム', cx, 516);
+  return c.toDataURL('image/png');
+}
 
 export function initDev(api: typeof Api): void {
   const { game } = api;
@@ -36,6 +78,7 @@ export function initDev(api: typeof Api): void {
     ...api,
     fill,
     score: () => game.evaluate(),
+    ogp: () => makeOgp(api),
     ready: false,
   };
   (window as unknown as { dev: typeof dev }).dev = dev;

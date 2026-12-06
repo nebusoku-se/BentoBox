@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import * as CANNON from 'cannon-es';
 import { CONFIG } from './config';
 import { createStage, type Stage } from './scene';
-import { BOXES, buildBento, disposeBento, type Bento } from './boxes';
+import { BOXES, buildBento, buildLid, disposeBento, type Bento } from './boxes';
 import { makeBody, type FoodDef } from './foods';
 import * as sfx from './audio';
 import type { ItemState, ScoreInput } from './scoring';
@@ -40,6 +40,12 @@ export class Game {
   insets = { top: 0, bottom: 0 };
   onChange: (() => void) | null = null;
   onShot: ((photo: HTMLCanvasElement) => void) | null = null;
+  /** フタが閉まった瞬間（浮いたかどうか） */
+  onLid: ((floating: boolean) => void) | null = null;
+  private lid: THREE.Group | null = null;
+  private lidRest = 0;
+  private lidFloat = false;
+  private lidShut = false;
   /** ここで指を離すと置くのをやめる領域（画面座標） */
   cancelRect: (() => DOMRect | null) | null = null;
   /** 配置ドラッグの状態が変わったとき */
@@ -175,6 +181,19 @@ export class Game {
     this.mode = 'shoot';
     this.physicsOn = false;
     this.shootT = 0;
+    // フタ：箱に収まった食材のいちばん高いところで止まる
+    let top = this.bento.rimY;
+    for (const p of this.placed) {
+      const c = p.body.position;
+      if (!this.bento.contains(c.x, c.z, 0.3)) continue;
+      top = Math.max(top, new THREE.Box3().setFromObject(p.obj).max.y);
+    }
+    this.lidFloat = top > this.bento.rimY + CONFIG.overflowMargin;
+    this.lidRest = this.lidFloat ? top - 0.15 : this.bento.rimY;
+    this.lidShut = false;
+    this.lid = buildLid(this.bento.def);
+    this.lid.position.y = this.lidRest + 18;
+    this.stage.scene.add(this.lid);
     this.camGoal.yaw = SHOT.yaw;
     this.camGoal.pitch = SHOT.pitch;
     this.updateCamGoal();
@@ -648,9 +667,13 @@ export class Game {
     this.updateCamGoal();
   }
 
-  private capture(): HTMLCanvasElement {
+  /** 斜め上からの記念写真 */
+  photo(w = CONFIG.photoSize.w, h = CONFIG.photoSize.h): HTMLCanvasElement {
+    return this.capture(w, h);
+  }
+
+  private capture(w: number, h: number): HTMLCanvasElement {
     const r = this.stage.renderer;
-    const { w, h } = CONFIG.photoSize;
     const prevPR = r.getPixelRatio();
     const size = r.getSize(new THREE.Vector2());
     r.setPixelRatio(1);
@@ -732,11 +755,49 @@ export class Game {
 
     if (this.mode === 'shoot') {
       this.shootT += dt;
-      if (this.shootT > 1.1) {
+      this.animateLid(this.shootT);
+      if (this.shootT > 2.3) {
         this.mode = 'result';
-        const photo = this.capture();
+        this.lid?.removeFromParent();
+        this.lid = null;
+        const photo = this.capture(CONFIG.photoSize.w, CONFIG.photoSize.h);
         this.onShot?.(photo);
       }
+    }
+  }
+
+  /** フタが降りてきて閉まり、また開いて去っていく */
+  private animateLid(t: number): void {
+    const lid = this.lid;
+    if (!lid) return;
+    const DOWN = 0.55;
+    const HOLD = 1.45;
+    const UP = 2.05;
+    if (t < DOWN) {
+      const k = t / DOWN;
+      lid.position.y = this.lidRest + 18 * (1 - k * k);
+      lid.rotation.set(0, 0, 0);
+    } else if (t < HOLD) {
+      if (!this.lidShut) {
+        this.lidShut = true;
+        sfx.lid(this.lidFloat);
+        this.onLid?.(this.lidFloat);
+      }
+      const u = t - DOWN;
+      const bounce = Math.exp(-u * 9) * Math.abs(Math.sin(u * 22)) * 0.35;
+      lid.position.y = this.lidRest + bounce;
+      if (this.lidFloat) {
+        // 浮いたフタがぐらぐら
+        const w = Math.exp(-u * 1.5);
+        lid.rotation.z = Math.sin(u * 13) * 0.07 * w + 0.04;
+        lid.rotation.x = Math.cos(u * 11) * 0.05 * w;
+      }
+    } else {
+      const k = Math.min(1, (t - HOLD) / (UP - HOLD));
+      lid.position.y = this.lidRest + 22 * k * k;
+      lid.position.z = -10 * k * k;
+      lid.rotation.x = -0.6 * k;
+      if (t > UP) lid.visible = false;
     }
   }
 
