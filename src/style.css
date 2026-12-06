@@ -481,8 +481,8 @@ svg {
 
 #card-wrap canvas {
   max-width: 100%;
-  max-height: calc(100vh - 290px);
-  max-height: calc(100dvh - 290px);
+  max-height: calc(100vh - 340px);
+  max-height: calc(100dvh - 340px);
   height: auto;
   border-radius: 18px;
   box-shadow: 0 10px 30px rgba(0, 0, 0, 0.25);
@@ -843,4 +843,117 @@ button:focus:not(:focus-visible) {
   grid-column: 1 / -1;
   text-align: center;
   color: #e5533d;
+}
+
+/* ---------- 図鑑 ---------- */
+
+.title-panel .row > button {
+  flex: 1;
+}
+
+#book {
+  background: rgba(90, 62, 43, 0.45);
+  justify-content: center;
+  padding: calc(var(--safe-top) + 16px) 14px calc(var(--safe-bottom) + 16px);
+  backdrop-filter: blur(3px);
+}
+
+.book-inner {
+  width: min(440px, 100%);
+  max-height: 100%;
+  background: #fffaf4;
+  border-radius: 26px;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.25);
+}
+
+.book-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+}
+
+.book-head h2 {
+  margin: 0;
+  font-size: 22px;
+  color: #e5703f;
+}
+
+#book-count {
+  font-weight: 800;
+  color: var(--sub);
+}
+
+#book-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+#book-list li {
+  background: #f3e8dc;
+  border-radius: 14px;
+  padding: 9px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  color: #b3a091;
+}
+
+#book-list li b {
+  font-size: 13px;
+}
+
+#book-list li small {
+  font-size: 10px;
+  font-weight: 700;
+}
+
+#book-list li.got {
+  background: #fff;
+  color: var(--ink);
+  box-shadow: 0 2px 0 #ead9c8;
+}
+
+#book-list li.got small {
+  color: var(--accent-dark);
+}
+
+#card-wrap.thud {
+  animation: thud 0.25s ease-out;
+}
+
+@keyframes thud {
+  0% {
+    transform: scale(1);
+  }
+  40% {
+    transform: scale(0.97) translateY(3px);
+  }
+  100% {
+    transform: none;
+  }
+}
+
+.sub-btn:disabled {
+  opacity: 0.45;
+}
+
+#hud-sound .mute {
+  display: none;
+}
+
+#hud-sound.muted .mute {
+  display: inline;
+}
+
+#hud-sound.muted .wave {
+  display: none;
 }

@@ -43,6 +43,8 @@ export class Game {
   onShot: ((photo: HTMLCanvasElement) => void) | null = null;
   /** フタが閉まった瞬間（浮いたかどうか） */
   onLid: ((floating: boolean) => void) | null = null;
+  /** 記念写真を撮る直前（録画を止めるため） */
+  onBeforeCapture: (() => void) | null = null;
   private lid: THREE.Group | null = null;
   private lidRest = 0;
   private lidFloat = false;
@@ -836,6 +838,7 @@ export class Game {
         this.mode = 'result';
         this.lid?.removeFromParent();
         this.lid = null;
+        this.onBeforeCapture?.();
         const photo = this.capture(CONFIG.photoSize.w, CONFIG.photoSize.h);
         this.onShot?.(photo);
       }

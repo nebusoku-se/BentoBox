@@ -3,7 +3,15 @@ import { Game } from './game';
 import { BOXES } from './boxes';
 import { FOODS, type FoodDef } from './foods';
 import { makeThumbs } from './thumbs';
-import { colorShares, COLORS, findCombos, scoreBento, type ScoreResult } from './scoring';
+import {
+  BOOK,
+  bookKey,
+  colorShares,
+  COLORS,
+  findCombos,
+  scoreBento,
+  type ScoreResult,
+} from './scoring';
 import { todayLabel, todaysTheme, type Theme } from './themes';
 import type { FoodDef as Food } from './foods';
 import { buildCard, HASHTAG } from './card';
@@ -71,7 +79,16 @@ function showBox(): void {
 
 function soundLabel(): void {
   $('sound').textContent = save.sound ? '音：ON' : '音：OFF';
+  $('hud-sound').classList.toggle('muted', !save.sound);
 }
+$('hud-sound').addEventListener('click', () => {
+  save.sound = !save.sound;
+  persist();
+  sfx.initAudio();
+  sfx.setSound(save.sound);
+  soundLabel();
+  sfx.click();
+});
 
 $('prev-box').addEventListener('click', () => {
   game.setBox(game.boxIndex - 1);
@@ -96,6 +113,29 @@ $('sound').addEventListener('click', () => {
   sfx.select();
 });
 $('start').addEventListener('click', () => startPlay());
+
+// 通り名図鑑
+function bookLabel(): void {
+  const got = BOOK.filter((e) => save.book[e.key]).length;
+  $('open-book').textContent = `図鑑 ${got}/${BOOK.length}`;
+}
+$('open-book').addEventListener('click', () => {
+  sfx.select();
+  const got = BOOK.filter((e) => save.book[e.key]).length;
+  $('book-count').textContent = `${got} / ${BOOK.length}`;
+  $('book-list').innerHTML = BOOK.map((e) => {
+    const n = save.book[e.key] ?? 0;
+    return n
+      ? `<li class="got"><b>${e.key}</b><small>${n}回</small></li>`
+      : `<li><b>？？？</b><small>ヒント：${e.hint}</small></li>`;
+  }).join('');
+  $('book').classList.remove('hidden');
+});
+$('close-book').addEventListener('click', () => {
+  sfx.click();
+  $('book').classList.add('hidden');
+});
+bookLabel();
 
 // お題モード
 let theme: Theme | null = null;
@@ -326,9 +366,65 @@ window.addEventListener('keydown', (e) => {
   }
 });
 
+// ---------- 録画（フタが閉まるところ） ----------
+
+let recorder: MediaRecorder | null = null;
+let videoBlob: Blob | null = null;
+
+function startRecording(): void {
+  videoBlob = null;
+  $<HTMLButtonElement>('save-video').disabled = true;
+  if (!('MediaRecorder' in window) || !canvas.captureStream) return;
+  const types = ['video/mp4;codecs=avc1', 'video/mp4', 'video/webm;codecs=vp9', 'video/webm'];
+  const type = types.find((t) => MediaRecorder.isTypeSupported(t));
+  if (!type) return;
+  try {
+    const stream = canvas.captureStream(30);
+    const chunks: Blob[] = [];
+    const rec = new MediaRecorder(stream, { mimeType: type, videoBitsPerSecond: 5_000_000 });
+    rec.ondataavailable = (e) => {
+      if (e.data.size) chunks.push(e.data);
+    };
+    rec.onstop = () => {
+      stream.getTracks().forEach((t) => t.stop());
+      videoBlob = chunks.length ? new Blob(chunks, { type: type.split(';')[0] }) : null;
+      $<HTMLButtonElement>('save-video').disabled = !videoBlob;
+    };
+    rec.start();
+    recorder = rec;
+  } catch {
+    recorder = null;
+  }
+}
+
+game.onBeforeCapture = () => {
+  if (recorder && recorder.state !== 'inactive') recorder.stop();
+  recorder = null;
+};
+
+$('save-video').addEventListener('click', async () => {
+  if (!videoBlob) return;
+  const ext = videoBlob.type.includes('mp4') ? 'mp4' : 'webm';
+  const file = new File([videoBlob], `bento.${ext}`, { type: videoBlob.type });
+  try {
+    if (navigator.canShare?.({ files: [file] })) {
+      await navigator.share({ files: [file], text: shareText() });
+      return;
+    }
+  } catch {
+    return; // キャンセル
+  }
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(file);
+  a.download = `bento-${Date.now()}.${ext}`;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+});
+
 function finish(): void {
   setPush(false);
   if (!game.finish()) return;
+  startRecording();
   for (const b of foodBtns.values()) b.classList.remove('on');
   $('hud').classList.add('hidden');
   updateInsets();
@@ -356,14 +452,42 @@ game.onShot = (photo) => {
   void waitFonts().then(() => {
     const cleared = theme ? theme.judge(result) : false;
     themeResult = theme ? { name: theme.name, cleared, date: todayLabel() } : null;
-    const card = buildCard(photo, result, boxDef.name, themeResult);
+    // バーが伸びて、最後にシールが「ペタッ」
+    const card = buildCard(photo, result, boxDef.name, themeResult, { bars: 0, label: 0 });
     const wrap = $('card-wrap');
     wrap.innerHTML = '';
     wrap.appendChild(card);
+    const t0 = performance.now();
+    let stamped = false;
+    const step = () => {
+      const t = (performance.now() - t0) / 1000;
+      const bars = Math.min(1, Math.max(0, (t - 0.25) / 0.7));
+      const label = Math.min(1, Math.max(0, (t - 1.05) / 0.16));
+      buildCard(photo, result, boxDef.name, themeResult, {
+        bars: 1 - Math.pow(1 - bars, 3),
+        label,
+        canvas: card,
+      });
+      if (label > 0 && !stamped) {
+        stamped = true;
+        sfx.stamp();
+        wrap.classList.remove('thud');
+        void wrap.offsetWidth;
+        wrap.classList.add('thud');
+      }
+      if (label < 1) setTimeout(step, 33);
+      else setTimeout(() => card.toBlob((b) => (cardBlob = b), 'image/jpeg', 0.9), 30);
+    };
+    setTimeout(step, 33);
     const prev = save.best[boxDef.id] ?? 0;
     const extra: string[] = [];
     if (themeResult) extra.push(cleared ? 'お題クリア！' : `お題失敗…（${theme!.hint}）`);
     if (result.combos.length) extra.push(`コンボ：${result.combos.join('・')}`);
+    const key = bookKey(result.title);
+    if (!save.book[key]) extra.push('図鑑に新しく登録！');
+    save.book[key] = (save.book[key] ?? 0) + 1;
+    persist();
+    bookLabel();
     if (result.total > prev) {
       save.best[boxDef.id] = result.total;
       persist();
@@ -374,9 +498,8 @@ game.onShot = (photo) => {
       ? result.tips.map((t) => `<li><b>${t.cat}</b>${t.text}</li>`).join('')
       : '<li class="perfect">どの項目もほぼ満点！</li>';
     $('result').classList.remove('hidden');
-    sfx.fanfare(result.total);
+    setTimeout(() => sfx.fanfare(result.total), 1150);
     cardBlob = null;
-    setTimeout(() => card.toBlob((b) => (cardBlob = b), 'image/jpeg', 0.9), 30);
   });
 };
 
@@ -438,10 +561,30 @@ $('new').addEventListener('click', () => toTitle());
 
 // ---------- ループ ----------
 
+// 重い端末では自動で解像度を下げる（上げ直しはしない）
+let perfSum = 0;
+let perfN = 0;
+function adaptQuality(rawDt: number): void {
+  if (game.mode !== 'play' || rawDt > 0.25) return;
+  perfSum += rawDt;
+  perfN++;
+  if (perfN < 90) return;
+  const avg = perfSum / perfN;
+  perfSum = perfN = 0;
+  const r = game.stage.renderer;
+  const pr = r.getPixelRatio();
+  if (avg > 1 / 40 && pr > 1) {
+    r.setPixelRatio(Math.max(1, pr - 0.5));
+    resize();
+  }
+}
+
 let last = performance.now();
 function loop(now: number): void {
-  const dt = Math.min(0.05, (now - last) / 1000);
+  const raw = (now - last) / 1000;
+  const dt = Math.min(0.05, raw);
   last = now;
+  adaptQuality(raw);
   try {
     game.frame(dt);
   } catch (err) {

@@ -369,7 +369,13 @@ export const FOODS: FoodDef[] = [
     shapes: () => [{ kind: 'box', half: [2.95, 1.45, 2.15] }],
     build: () => {
       const g = memo('g.rice', () =>
-        bumpify(denseRoundedBox(6, 3, 4.4, 0.8, 0.22), 0.07, 2.4, 0.07, 1),
+        bumpify(
+          bumpify(denseRoundedBox(6, 3, 4.4, 0.8, 0.16), 0.07, 2.4, 0.05, 1),
+          0.045,
+          6.5,
+          0.03,
+          4,
+        ),
       );
       return group(
         mesh(

@@ -128,6 +128,15 @@ export function combo(): void {
   [784, 988, 1319].forEach((f, i) => tone('triangle', f, f, t + i * 0.07, 0.18, 0.16, 0.005));
 }
 
+/** シールを貼る「ペタッ」 */
+export function stamp(): void {
+  const c = ready();
+  if (!c) return;
+  const t = c.currentTime;
+  noise(t, 0.05, 0.45, 'bandpass', 1400, 1.2);
+  tone('sine', 420, 160, t, 0.09, 0.3, 0.002);
+}
+
 /** 回転の「カチッ」 */
 export function click(): void {
   const c = ready();

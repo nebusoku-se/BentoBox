@@ -3,6 +3,8 @@ const KEY = 'bentobox.v1';
 interface SaveData {
   sound: boolean;
   best: Record<string, number>;
+  /** 図鑑：通り名ごとの獲得回数 */
+  book: Record<string, number>;
 }
 
 function load(): SaveData {
@@ -10,12 +12,12 @@ function load(): SaveData {
     const raw = localStorage.getItem(KEY);
     if (raw) {
       const d = JSON.parse(raw) as Partial<SaveData>;
-      return { sound: d.sound ?? true, best: d.best ?? {} };
+      return { sound: d.sound ?? true, best: d.best ?? {}, book: d.book ?? {} };
     }
   } catch {
     // 壊れたデータは無視
   }
-  return { sound: true, best: {} };
+  return { sound: true, best: {}, book: {} };
 }
 
 export const save: SaveData = load();

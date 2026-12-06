@@ -42,10 +42,14 @@ export function buildCard(
   r: ScoreResult,
   boxName: string,
   theme: { name: string; cleared: boolean; date: string } | null = null,
+  /** 演出用：bars はバーの伸び、label はシールの貼られ具合（0..1） */
+  opts: { bars?: number; label?: number; canvas?: HTMLCanvasElement } = {},
 ): HTMLCanvasElement {
   const W = 1080;
   const H = 1440;
-  const c = document.createElement('canvas');
+  const bars = opts.bars ?? 1;
+  const lab = opts.label ?? 1;
+  const c = opts.canvas ?? document.createElement('canvas');
   c.width = W;
   c.height = H;
   const ctx = c.getContext('2d')!;
@@ -94,8 +98,10 @@ export function buildCard(
     ctx.save();
     ctx.translate(px + 150, py + 120);
     ctx.rotate(-0.18);
+    const ks = 1 + (1 - lab) * 1.2;
+    ctx.scale(ks, ks);
     const col = theme.cleared ? '#e5533d' : '#8f8378';
-    ctx.globalAlpha = 0.92;
+    ctx.globalAlpha = 0.92 * lab;
     ctx.fillStyle = 'rgba(255,255,255,0.82)';
     ctx.beginPath();
     ctx.arc(0, 0, 104, 0, Math.PI * 2);
@@ -124,6 +130,9 @@ export function buildCard(
   ctx.save();
   ctx.translate(W - 250, py + ph - 70);
   ctx.rotate(-0.07);
+  const kl = 1 + (1 - lab) * 0.9;
+  ctx.scale(kl, kl);
+  ctx.globalAlpha = lab;
   const lw = 340;
   const lh = 220;
   ctx.shadowColor = 'rgba(0,0,0,0.22)';
@@ -194,12 +203,12 @@ export function buildCard(
     rr(ctx, 290, y, 560, 30, 15);
     ctx.fill();
     ctx.fillStyle = col;
-    rr(ctx, 290, y, Math.max(30, (560 * v) / 25), 30, 15);
+    rr(ctx, 290, y, Math.max(30, (560 * v * bars) / 25), 30, 15);
     ctx.fill();
     ctx.fillStyle = '#6b5444';
     ctx.textAlign = 'right';
     ctx.font = `800 30px ${FONT}`;
-    ctx.fillText(`${v}/25`, W - 100, y + 26);
+    ctx.fillText(`${Math.round(v * bars)}/25`, W - 100, y + 26);
     y += 62;
   }
 

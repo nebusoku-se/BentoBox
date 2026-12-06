@@ -52,7 +52,10 @@
         </div>
         <div id="theme-preview"></div>
         <button id="start" class="main-btn">この弁当箱でつくる</button>
-        <button id="sound" class="sub-btn"></button>
+        <div class="row">
+          <button id="open-book" class="sub-btn"></button>
+          <button id="sound" class="sub-btn"></button>
+        </div>
       </div>
     </div>
 
@@ -73,6 +76,14 @@
             <path d="M6 6l1 14h10l1-14" />
           </svg>
           <span>リセット</span>
+        </button>
+        <button id="hud-sound" class="icon-btn" aria-label="音">
+          <svg viewBox="0 0 24 24">
+            <path d="M4 9h4l5-4v14l-5-4H4z" />
+            <path class="wave" d="M16 9a4 4 0 0 1 0 6" />
+            <path class="mute" d="M16 9l5 6M21 9l-5 6" />
+          </svg>
+          <span>音</span>
         </button>
         <div id="status">
           <div id="dots">
@@ -129,6 +140,9 @@
         <div id="result-extra"></div>
         <div class="row">
           <button id="save" class="sub-btn">画像を保存</button>
+          <button id="save-video" class="sub-btn" disabled>動画を保存</button>
+        </div>
+        <div class="row">
           <button id="share" class="sub-btn">シェア</button>
           <button id="post-x" class="sub-btn">Xに投稿</button>
         </div>
@@ -136,6 +150,18 @@
           <button id="again" class="sub-btn">つづきを詰める</button>
           <button id="new" class="main-btn small">新しくつくる</button>
         </div>
+      </div>
+    </div>
+
+    <!-- 通り名図鑑 -->
+    <div id="book" class="screen hidden">
+      <div class="book-inner">
+        <div class="book-head">
+          <h2>通り名図鑑</h2>
+          <span id="book-count"></span>
+        </div>
+        <ul id="book-list"></ul>
+        <button id="close-book" class="main-btn small">とじる</button>
       </div>
     </div>
 
