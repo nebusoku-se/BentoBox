@@ -3,7 +3,7 @@ import * as CANNON from 'cannon-es';
 import { CONFIG } from './config';
 import { createStage, type Stage } from './scene';
 import { BOXES, buildBento, buildLid, disposeBento, type Bento } from './boxes';
-import { makeBody, type FoodDef } from './foods';
+import { makeBody, setBodyScale, type FoodDef } from './foods';
 import * as sfx from './audio';
 import type { ItemState, ScoreInput } from './scoring';
 
@@ -15,8 +15,9 @@ interface Placed {
   body: CANNON.Body;
   lastSound: number;
   lastRoll: number;
-  /** 押し込まれてつぶれている量 0..1 */
-  squish: number;
+  /** 見た目と当たり判定の大きさ（押し込むと縮み、離すと戻る） */
+  scale: number;
+  bodyScale: number;
 }
 
 interface Cam {
@@ -64,9 +65,11 @@ export class Game {
   private dragMoved = false;
   /** 押し込みモード */
   pushMode = false;
-  private pushAt: { x: number; y: number; z: number } | null = null;
-  private pushSoundT = 0;
-  private jiggleT = 0;
+  /** 押し込み中の食材と、指の位置（水平面上） */
+  private pressed: Placed | null = null;
+  private pressTo: { x: number; z: number } | null = null;
+  /** この時刻まではまわりの食材が飛ばないよう速さを抑える */
+  private calmUntil = 0;
   private pusher: THREE.Mesh;
   private marker: THREE.Mesh;
   private foodMat = new CANNON.Material('food');
@@ -206,7 +209,8 @@ export class Game {
   setPushMode(on: boolean): void {
     if (on) this.select(null);
     this.pushMode = on;
-    this.pushAt = null;
+    this.pressed = null;
+    this.pressTo = null;
     this.pusher.visible = false;
   }
 
@@ -357,7 +361,7 @@ export class Game {
     g.quaternion.copy(q);
     body.velocity.set(0, -6, 0);
     this.world.addBody(body);
-    const p: Placed = { def, obj: g, body, lastSound: -1, lastRoll: 0, squish: 0 };
+    const p: Placed = { def, obj: g, body, lastSound: -1, lastRoll: 0, scale: 1, bodyScale: 1 };
     body.addEventListener('collide', (e: { contact: CANNON.ContactEquation }) => {
       const v = Math.abs(e.contact.getImpactVelocityAlongNormal());
       if (v > 1.2 && this.time - p.lastSound > 0.09) {
@@ -379,6 +383,7 @@ export class Game {
   }
 
   private removePlaced(p: Placed): void {
+    if (this.pressed === p) this.endPress();
     this.world.removeBody(p.body);
     p.obj.removeFromParent();
   }
@@ -406,11 +411,7 @@ export class Game {
         y: e.clientY,
         kind: this.selected ? 'place' : this.pushMode ? 'push' : 'cam',
       };
-      if (this.pushMode) {
-        this.pushAt = this.pointerHit(e);
-        sfx.squish();
-        this.pushSoundT = 0;
-      }
+      if (this.pushMode) this.startPress(e);
       this.overCancel = false;
       this.dragMoved = false;
       if (this.selected) this.pointerToGhost(e);
@@ -419,7 +420,7 @@ export class Game {
       if (this.mode !== 'play') return;
       if (this.drag && this.drag.id === e.pointerId) {
         if (this.drag.kind === 'push') {
-          this.pushAt = this.pointerHit(e);
+          this.movePress(e);
         } else if (this.drag.kind === 'cam') {
           const dx = e.clientX - this.drag.x;
           const dy = e.clientY - this.drag.y;
@@ -457,10 +458,7 @@ export class Game {
       if (!this.drag || this.drag.id !== e.pointerId) return;
       const kind = this.drag.kind;
       this.drag = null;
-      if (kind === 'push') {
-        this.pushAt = null;
-        this.pusher.visible = false;
-      }
+      if (kind === 'push') this.endPress();
       if (kind === 'place') {
         if (this.overCancel || e.type !== 'pointerup') {
           // 取り下げ：元の位置に浮かべ直す
@@ -503,46 +501,88 @@ export class Game {
     return { x: h.x, y: h.y, z: h.z };
   }
 
-  /** 押し込み：指の下の食材を下向きに押し、少し揺らして隙間に収める */
-  private applyPush(dt: number): void {
-    const at = this.pushAt;
-    if (!at) {
-      this.pusher.visible = false;
-      return;
-    }
-    const R = 2.6;
-    let any = false;
-    this.jiggleT += dt;
-    const jiggle = this.jiggleT > 0.07;
-    if (jiggle) this.jiggleT = 0;
-    let topY = at.y;
-    for (const p of this.placed) {
-      const b = p.body;
-      const d = Math.hypot(b.position.x - at.x, b.position.z - at.z);
-      if (d > R) continue;
-      const k = 1 - d / R;
-      any = true;
-      b.wakeUp();
-      b.applyForce(new CANNON.Vec3(0, -b.mass * 260 * k, 0), b.position);
-      if (jiggle) {
-        const j = b.mass * 2.2 * k;
-        b.applyImpulse(
-          new CANNON.Vec3((Math.random() * 2 - 1) * j, 0, (Math.random() * 2 - 1) * j),
-          b.position,
-        );
-      }
-      p.squish = Math.min(1, p.squish + dt * 8 * k);
-      topY = Math.max(topY, b.position.y);
-    }
-    this.pushSoundT += dt;
-    if (any && this.pushSoundT > 0.28) {
-      this.pushSoundT = 0;
+  // ---------- 押し込み ----------
+  // 指の下の食材を1つだけつかみ、縮めながら指の方へゆっくり沈める。
+  // 離すとじわっと元の大きさに戻り、隙間にはまる。
+
+  private startPress(e: PointerEvent): void {
+    if (!this.pointerHit(e)) return;
+    const body = this.rayResult.body;
+    const p = this.placed.find((q) => q.body === body);
+    if (!p) return;
+    this.pressed = p;
+    this.pressTo = { x: p.body.position.x, z: p.body.position.z };
+    sfx.squish();
+  }
+
+  private movePress(e: PointerEvent): void {
+    const p = this.pressed;
+    if (!p) return;
+    const r = this.canvas.getBoundingClientRect();
+    const ndc = new THREE.Vector2(
+      ((e.clientX - r.left) / r.width) * 2 - 1,
+      -((e.clientY - r.top) / r.height) * 2 + 1,
+    );
+    this.raycaster.setFromCamera(ndc, this.stage.camera);
+    const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -p.body.position.y);
+    const v = this.raycaster.ray.intersectPlane(plane, new THREE.Vector3());
+    if (v) this.pressTo = { x: v.x, z: v.z };
+  }
+
+  private endPress(): void {
+    if (this.pressed) {
+      this.calmUntil = this.time + 0.9;
       sfx.squish();
     }
-    const pulse = 1 + Math.sin(this.time * 18) * 0.06;
-    this.pusher.position.set(at.x, Math.min(at.y, topY + 1) + 0.15, at.z);
-    this.pusher.scale.set(R * 0.75 * pulse, 1, R * 0.75 * pulse);
-    this.pusher.visible = true;
+    this.pressed = null;
+    this.pressTo = null;
+    this.pusher.visible = false;
+  }
+
+  private applyPush(dt: number): void {
+    const p = this.pressed;
+    if (p && this.pressTo) {
+      const b = p.body;
+      b.wakeUp();
+      p.scale = Math.max(0.72, p.scale - dt * 1.6);
+      // 指の方へ水平に寄せる（速さに上限）
+      let vx = (this.pressTo.x - b.position.x) * 5;
+      let vz = (this.pressTo.z - b.position.z) * 5;
+      const l = Math.hypot(vx, vz);
+      if (l > 5) {
+        vx *= 5 / l;
+        vz *= 5 / l;
+      }
+      b.velocity.x += (vx - b.velocity.x) * 0.3;
+      b.velocity.z += (vz - b.velocity.z) * 0.3;
+      b.velocity.y = Math.min(b.velocity.y, -4);
+      b.angularVelocity.scale(0.85, b.angularVelocity);
+      const top = new THREE.Box3().setFromObject(p.obj).max.y;
+      const pulse = 1 + Math.sin(this.time * 16) * 0.08;
+      this.pusher.position.set(b.position.x, top + 0.1, b.position.z);
+      this.pusher.scale.set(1.1 * pulse, 1, 1.1 * pulse);
+      this.pusher.visible = true;
+    }
+    const calm = !!p || this.time < this.calmUntil;
+    for (const q of this.placed) {
+      if (q !== p && q.scale < 1) {
+        q.scale = Math.min(1, q.scale + dt * 0.9);
+        q.body.wakeUp();
+      }
+      if (Math.abs(q.scale - q.bodyScale) > 0.02 || (q.scale === 1 && q.bodyScale !== 1)) {
+        setBodyScale(q.body, q.def, q.scale);
+        q.bodyScale = q.scale;
+      }
+      if (calm && q !== p) {
+        // まわりが吹っ飛ばないように
+        const v = q.body.velocity;
+        const s = v.length();
+        if (s > 4) v.scale(4 / s, v);
+        const w = q.body.angularVelocity;
+        const ws = w.length();
+        if (ws > 6) w.scale(6 / ws, w);
+      }
+    }
   }
 
   private pointerToGhost(e: PointerEvent): void {
@@ -708,12 +748,11 @@ export class Game {
       const b = p.body;
       p.obj.position.set(b.position.x, b.position.y, b.position.z);
       p.obj.quaternion.set(b.quaternion.x, b.quaternion.y, b.quaternion.z, b.quaternion.w);
-      if (p.squish > 0.001) {
-        // むにっとつぶれて戻る
-        p.squish = Math.max(0, p.squish - dt * 3);
-        const sq = p.squish * 0.14;
-        p.obj.scale.set(1 + sq * 0.5, 1 - sq, 1 + sq * 0.5);
-      } else if (p.obj.scale.x !== 1) p.obj.scale.set(1, 1, 1);
+      if (p.scale < 1 || p.obj.scale.x !== 1) {
+        // 押されている間は少し平たく
+        const flat = p === this.pressed ? 0.9 : 1;
+        p.obj.scale.set(p.scale, p.scale * flat, p.scale);
+      }
       if (
         this.physicsOn &&
         p.def.round &&
