@@ -1,0 +1,29 @@
+const KEY = 'bentobox.v1';
+
+interface SaveData {
+  sound: boolean;
+  best: Record<string, number>;
+}
+
+function load(): SaveData {
+  try {
+    const raw = localStorage.getItem(KEY);
+    if (raw) {
+      const d = JSON.parse(raw) as Partial<SaveData>;
+      return { sound: d.sound ?? true, best: d.best ?? {} };
+    }
+  } catch {
+    // 壊れたデータは無視
+  }
+  return { sound: true, best: {} };
+}
+
+export const save: SaveData = load();
+
+export function persist(): void {
+  try {
+    localStorage.setItem(KEY, JSON.stringify(save));
+  } catch {
+    // 保存できない環境（プライベートモード等）は無視
+  }
+}

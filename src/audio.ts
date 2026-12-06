@@ -1,0 +1,157 @@
+// Web Audio で効果音をその場で合成する
+
+let ctx: AudioContext | null = null;
+let master: GainNode | null = null;
+let noiseBuf: AudioBuffer | null = null;
+let enabled = true;
+
+export function initAudio(): void {
+  if (ctx) {
+    if (ctx.state === 'suspended') void ctx.resume();
+    return;
+  }
+  const AC =
+    window.AudioContext ??
+    (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+  if (!AC) return;
+  ctx = new AC();
+  const comp = ctx.createDynamicsCompressor();
+  comp.threshold.value = -14;
+  comp.ratio.value = 6;
+  master = ctx.createGain();
+  master.gain.value = enabled ? 0.8 : 0;
+  master.connect(comp).connect(ctx.destination);
+  noiseBuf = ctx.createBuffer(1, ctx.sampleRate * 0.5, ctx.sampleRate);
+  const d = noiseBuf.getChannelData(0);
+  for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+}
+
+export function setSound(on: boolean): void {
+  enabled = on;
+  if (master && ctx) master.gain.setTargetAtTime(on ? 0.8 : 0, ctx.currentTime, 0.02);
+}
+
+function ready(): AudioContext | null {
+  return enabled && ctx && master ? ctx : null;
+}
+
+function tone(
+  type: OscillatorType,
+  f0: number,
+  f1: number,
+  t: number,
+  dur: number,
+  vol: number,
+  attack = 0.004,
+): void {
+  const c = ctx!;
+  const o = c.createOscillator();
+  const g = c.createGain();
+  o.type = type;
+  o.frequency.setValueAtTime(f0, t);
+  o.frequency.exponentialRampToValueAtTime(Math.max(f1, 20), t + dur);
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.exponentialRampToValueAtTime(vol, t + attack);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  o.connect(g).connect(master!);
+  o.start(t);
+  o.stop(t + dur + 0.02);
+}
+
+function noise(t: number, dur: number, vol: number, type: BiquadFilterType, freq: number, q = 1) {
+  const c = ctx!;
+  const s = c.createBufferSource();
+  s.buffer = noiseBuf;
+  const f = c.createBiquadFilter();
+  f.type = type;
+  f.frequency.value = freq;
+  f.Q.value = q;
+  const g = c.createGain();
+  g.gain.setValueAtTime(vol, t);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  s.connect(f).connect(g).connect(master!);
+  s.start(t, Math.random() * 0.3);
+  s.stop(t + dur + 0.02);
+}
+
+/** 食材が落ちたときの「ポコッ」 */
+export function pop(pitch = 1, strength = 0.6): void {
+  const c = ready();
+  if (!c) return;
+  const t = c.currentTime;
+  const p = pitch * (0.92 + Math.random() * 0.16);
+  const v = 0.12 + strength * 0.35;
+  tone('sine', 620 * p, 190 * p, t, 0.13, v);
+  tone('triangle', 1250 * p, 500 * p, t, 0.05, v * 0.3);
+  noise(t, 0.04, v * 0.25, 'bandpass', 2500 * p, 1.5);
+}
+
+/** 転がる「コロコロ」 */
+export function roll(pitch = 1): void {
+  const c = ready();
+  if (!c) return;
+  const t = c.currentTime;
+  tone('sine', 900 * pitch, 700 * pitch, t, 0.04, 0.06);
+  noise(t, 0.025, 0.05, 'bandpass', 3000 * pitch, 3);
+}
+
+/** 回転の「カチッ」 */
+export function click(): void {
+  const c = ready();
+  if (!c) return;
+  const t = c.currentTime;
+  tone('square', 1800, 1400, t, 0.03, 0.08, 0.001);
+  noise(t, 0.02, 0.1, 'highpass', 4000);
+}
+
+export function select(): void {
+  const c = ready();
+  if (!c) return;
+  const t = c.currentTime;
+  tone('sine', 880, 880, t, 0.08, 0.15);
+  tone('sine', 1320, 1320, t + 0.05, 0.1, 0.12);
+}
+
+export function undo(): void {
+  const c = ready();
+  if (!c) return;
+  const t = c.currentTime;
+  tone('sine', 700, 350, t, 0.16, 0.2);
+}
+
+export function whoosh(): void {
+  const c = ready();
+  if (!c) return;
+  const t = c.currentTime;
+  noise(t, 0.35, 0.25, 'bandpass', 900, 0.8);
+  tone('sine', 500, 150, t, 0.3, 0.12);
+}
+
+export function shutter(): void {
+  const c = ready();
+  if (!c) return;
+  const t = c.currentTime;
+  noise(t, 0.06, 0.5, 'highpass', 2500);
+  tone('square', 2400, 1800, t, 0.02, 0.1, 0.001);
+  noise(t + 0.09, 0.08, 0.35, 'bandpass', 1800, 1);
+}
+
+/** 完成のファンファーレ。点数が高いほど華やかに */
+export function fanfare(score: number): void {
+  const c = ready();
+  if (!c) return;
+  const t = c.currentTime + 0.05;
+  const notes =
+    score >= 80
+      ? [523, 659, 784, 1047, 1319]
+      : score >= 50
+        ? [523, 659, 784, 1047]
+        : [392, 494, 587];
+  notes.forEach((f, i) => {
+    tone('triangle', f, f, t + i * 0.11, 0.25, 0.22, 0.01);
+    tone('sine', f * 2, f * 2, t + i * 0.11, 0.18, 0.06, 0.01);
+  });
+  const end = t + notes.length * 0.11;
+  const chord = score >= 50 ? [523, 659, 784] : [392, 466, 587];
+  for (const f of chord) tone('triangle', f, f, end, 0.8, 0.13, 0.02);
+}

@@ -1,0 +1,179 @@
+import type { ScoreResult } from './scoring';
+import { FONT } from './fontwait';
+
+export const GAME_TITLE = 'ぽこぽこ弁当';
+export const HASHTAG = '#ぽこぽこ弁当';
+
+function rr(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) {
+  ctx.beginPath();
+  ctx.roundRect(x, y, w, h, r);
+}
+
+function fitText(
+  ctx: CanvasRenderingContext2D,
+  text: string,
+  maxW: number,
+  size: number,
+  weight = 800,
+) {
+  let s = size;
+  do {
+    ctx.font = `${weight} ${s}px ${FONT}`;
+    s -= 2;
+  } while (ctx.measureText(text).width > maxW && s > 20);
+}
+
+function wrap(ctx: CanvasRenderingContext2D, text: string, maxW: number): string[] {
+  const lines: string[] = [];
+  let cur = '';
+  for (const ch of text) {
+    if (ctx.measureText(cur + ch).width > maxW && cur) {
+      lines.push(cur);
+      cur = ch;
+    } else cur += ch;
+  }
+  if (cur) lines.push(cur);
+  return lines;
+}
+
+/** SNS シェア用カード（3:4） */
+export function buildCard(
+  photo: HTMLCanvasElement,
+  r: ScoreResult,
+  boxName: string,
+): HTMLCanvasElement {
+  const W = 1080;
+  const H = 1440;
+  const c = document.createElement('canvas');
+  c.width = W;
+  c.height = H;
+  const ctx = c.getContext('2d')!;
+
+  // 背景：チェック柄
+  ctx.fillStyle = '#fbf1e4';
+  ctx.fillRect(0, 0, W, H);
+  ctx.fillStyle = 'rgba(232,180,140,0.18)';
+  for (let x = 0; x < W; x += 120) ctx.fillRect(x, 0, 60, H);
+  for (let y = 0; y < H; y += 120) ctx.fillRect(0, y, W, 60);
+
+  // 台紙
+  ctx.save();
+  ctx.shadowColor = 'rgba(120,80,50,0.18)';
+  ctx.shadowBlur = 30;
+  ctx.shadowOffsetY = 8;
+  ctx.fillStyle = '#fffaf4';
+  rr(ctx, 28, 28, W - 56, H - 56, 44);
+  ctx.fill();
+  ctx.restore();
+
+  // ヘッダー
+  ctx.textBaseline = 'alphabetic';
+  ctx.fillStyle = '#e0784a';
+  ctx.font = `800 46px ${FONT}`;
+  ctx.textAlign = 'left';
+  ctx.fillText(GAME_TITLE, 70, 104);
+  ctx.fillStyle = '#b09582';
+  ctx.font = `700 28px ${FONT}`;
+  ctx.textAlign = 'right';
+  ctx.fillText(boxName, W - 70, 100);
+
+  // 写真
+  const px = 60;
+  const py = 132;
+  const pw = W - 120;
+  const ph = Math.round((pw * photo.height) / photo.width);
+  ctx.save();
+  rr(ctx, px, py, pw, ph, 30);
+  ctx.clip();
+  ctx.drawImage(photo, px, py, pw, ph);
+  ctx.restore();
+
+  // スーパーのお弁当ラベル風シール
+  ctx.save();
+  ctx.translate(W - 250, py + ph - 70);
+  ctx.rotate(-0.07);
+  const lw = 340;
+  const lh = 220;
+  ctx.shadowColor = 'rgba(0,0,0,0.22)';
+  ctx.shadowBlur = 18;
+  ctx.shadowOffsetY = 6;
+  ctx.fillStyle = '#ffffff';
+  rr(ctx, -lw / 2, -lh / 2, lw, lh, 18);
+  ctx.fill();
+  ctx.shadowColor = 'transparent';
+  ctx.fillStyle = '#e5533d';
+  ctx.save();
+  rr(ctx, -lw / 2, -lh / 2, lw, lh, 18);
+  ctx.clip();
+  ctx.fillRect(-lw / 2, -lh / 2, lw, 54);
+  ctx.restore();
+  ctx.fillStyle = '#fff';
+  ctx.font = `800 30px ${FONT}`;
+  ctx.textAlign = 'center';
+  ctx.fillText('総合評価', 0, -lh / 2 + 39);
+  ctx.fillStyle = '#e5533d';
+  ctx.font = `800 118px ${FONT}`;
+  const num = String(r.total);
+  const nw = ctx.measureText(num).width;
+  ctx.font = `800 44px ${FONT}`;
+  const uw = ctx.measureText('点').width;
+  const sx = -(nw + uw + 6) / 2;
+  ctx.textAlign = 'left';
+  ctx.font = `800 118px ${FONT}`;
+  ctx.fillText(num, sx, 62);
+  ctx.font = `800 44px ${FONT}`;
+  ctx.fillText('点', sx + nw + 6, 60);
+  ctx.fillStyle = '#9a8a80';
+  ctx.font = `700 19px ${FONT}`;
+  ctx.textAlign = 'center';
+  ctx.fillText('本日中にお召し上がりください', 0, lh / 2 - 18);
+  ctx.restore();
+
+  // 通り名
+  let y = py + ph + 92;
+  ctx.textAlign = 'center';
+  ctx.fillStyle = '#5a3e2b';
+  fitText(ctx, `『${r.title}』`, W - 140, 64);
+  ctx.fillText(`『${r.title}』`, W / 2, y);
+
+  // 講評
+  y += 58;
+  ctx.fillStyle = '#8a6f5a';
+  ctx.font = `700 32px ${FONT}`;
+  for (const line of wrap(ctx, r.comment, W - 180).slice(0, 2)) {
+    ctx.fillText(line, W / 2, y);
+    y += 44;
+  }
+
+  // 4項目のバー
+  const rows: [string, number, string][] = [
+    ['栄養', r.nutrition, '#7cc36b'],
+    ['おいしさ', r.taste, '#f0a04b'],
+    ['色合い', r.color, '#e86a5a'],
+    ['詰込み度', r.packing, '#6aa8e0'],
+  ];
+  y = Math.max(y + 14, H - 64 - rows.length * 62 - 50);
+  for (const [label, v, col] of rows) {
+    ctx.textAlign = 'left';
+    ctx.fillStyle = '#6b5444';
+    ctx.font = `800 30px ${FONT}`;
+    ctx.fillText(label, 110, y + 24);
+    ctx.fillStyle = '#f1e4d6';
+    rr(ctx, 290, y, 560, 30, 15);
+    ctx.fill();
+    ctx.fillStyle = col;
+    rr(ctx, 290, y, Math.max(30, (560 * v) / 25), 30, 15);
+    ctx.fill();
+    ctx.fillStyle = '#6b5444';
+    ctx.textAlign = 'right';
+    ctx.font = `800 30px ${FONT}`;
+    ctx.fillText(`${v}/25`, W - 100, y + 26);
+    y += 62;
+  }
+
+  ctx.textAlign = 'center';
+  ctx.fillStyle = '#c9a68a';
+  ctx.font = `700 26px ${FONT}`;
+  ctx.fillText(HASHTAG, W / 2, H - 62);
+  return c;
+}

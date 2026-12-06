@@ -1,0 +1,321 @@
+import './style.css';
+import { Game } from './game';
+import { BOXES } from './boxes';
+import { FOODS, type FoodDef } from './foods';
+import { makeThumbs } from './thumbs';
+import { scoreBento, type ScoreResult } from './scoring';
+import { buildCard, HASHTAG } from './card';
+import { waitFonts } from './fontwait';
+import * as sfx from './audio';
+import { persist, save } from './store';
+import { CONFIG } from './config';
+
+void import('./fonts');
+
+const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
+
+const canvas = $<HTMLCanvasElement>('c');
+const game = new Game(canvas);
+
+// ---------- 共通 ----------
+
+let toastTimer = 0;
+function toast(msg: string, ms = 1600): void {
+  const t = $('toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = window.setTimeout(() => t.classList.remove('show'), ms);
+}
+
+sfx.setSound(save.sound);
+document.addEventListener('pointerdown', () => sfx.initAudio(), { capture: true });
+
+function updateInsets(): void {
+  const h = window.innerHeight;
+  if (game.mode === 'title') {
+    const logo = document.querySelector('.logo')!.getBoundingClientRect();
+    const panel = document.querySelector('.title-panel')!.getBoundingClientRect();
+    game.insets = { top: logo.bottom + 4, bottom: h - panel.top + 4 };
+  } else if (game.mode === 'play') {
+    const top = document.querySelector('.topbar')!.getBoundingClientRect();
+    const bottom = document.querySelector('.bottombar')!.getBoundingClientRect();
+    game.insets = { top: top.bottom + 6, bottom: h - bottom.top + 6 };
+  } else {
+    game.insets = { top: 0, bottom: 0 };
+  }
+  game.updateCamGoal();
+}
+
+function resize(): void {
+  game.resize();
+  updateInsets();
+}
+window.addEventListener('resize', resize);
+
+// ---------- タイトル ----------
+
+function showBox(): void {
+  const def = BOXES[game.boxIndex];
+  $('box-name').textContent = def.name;
+  $('box-desc').textContent = def.desc;
+  $('box-dots').innerHTML = BOXES.map(
+    (_, i) => `<i class="${i === game.boxIndex ? 'on' : ''}"></i>`,
+  ).join('');
+}
+
+function soundLabel(): void {
+  $('sound').textContent = save.sound ? '音：ON' : '音：OFF';
+}
+
+$('prev-box').addEventListener('click', () => {
+  game.setBox(game.boxIndex - 1);
+  sfx.click();
+  showBox();
+  updateInsets();
+});
+$('next-box').addEventListener('click', () => {
+  game.setBox(game.boxIndex + 1);
+  sfx.click();
+  showBox();
+  updateInsets();
+});
+$('sound').addEventListener('click', () => {
+  save.sound = !save.sound;
+  persist();
+  sfx.initAudio();
+  sfx.setSound(save.sound);
+  soundLabel();
+  sfx.select();
+});
+$('start').addEventListener('click', () => startPlay());
+
+function startPlay(): void {
+  sfx.initAudio();
+  sfx.select();
+  $('title').classList.add('hidden');
+  $('hud').classList.remove('hidden');
+  game.startPlay();
+  updateInsets();
+  updateHud();
+  setHint('下のトレイから食材を選んでね');
+}
+
+function toTitle(): void {
+  $('result').classList.add('hidden');
+  $('hud').classList.add('hidden');
+  $('title').classList.remove('hidden');
+  selectFood(null);
+  game.toTitle();
+  showBox();
+  updateInsets();
+}
+
+// ---------- 詰める画面 ----------
+
+const thumbs = makeThumbs(FOODS);
+const tray = $('tray');
+const foodBtns = new Map<string, HTMLButtonElement>();
+for (const def of FOODS) {
+  const b = document.createElement('button');
+  b.className = 'food-btn';
+  b.innerHTML = `<img alt="" src="${thumbs.get(def.id)}"><span>${def.name}</span>`;
+  b.addEventListener('click', () => {
+    sfx.initAudio();
+    selectFood(game.selected === def ? null : def);
+  });
+  tray.appendChild(b);
+  foodBtns.set(def.id, b);
+}
+
+function setHint(msg: string): void {
+  $('hint').textContent = msg;
+}
+
+function selectFood(def: FoodDef | null): void {
+  game.select(def);
+  for (const [id, b] of foodBtns) b.classList.toggle('on', id === def?.id);
+  if (def) {
+    sfx.select();
+    setHint(`${def.name}：お弁当箱をタップ（なぞって位置調整）`);
+  } else if (game.mode === 'play') {
+    setHint('スワイプでカメラを傾けられます');
+  }
+  updateHud();
+}
+
+function updateHud(): void {
+  const n = game.placed.length;
+  const c = $('count');
+  c.textContent = `${n}/${CONFIG.maxFoods}`;
+  c.classList.toggle('full', game.full);
+  $<HTMLButtonElement>('finish').disabled = n === 0;
+  $<HTMLButtonElement>('rotate').disabled = !game.selected;
+  $<HTMLButtonElement>('tilt').disabled = !game.selected;
+}
+
+let lastCount = 0;
+game.onChange = () => {
+  const n = game.placed.length;
+  if (n > lastCount && game.full) toast('これ以上は入りません！');
+  lastCount = n;
+  updateHud();
+};
+
+$('undo').addEventListener('click', () => game.undo());
+
+let resetArmed = 0;
+$('reset').addEventListener('click', () => {
+  const btn = $('reset');
+  if (game.placed.length === 0) return;
+  if (resetArmed && performance.now() - resetArmed < 2500) {
+    resetArmed = 0;
+    btn.classList.remove('confirm');
+    btn.querySelector('span')!.textContent = 'リセット';
+    game.reset();
+    return;
+  }
+  resetArmed = performance.now();
+  btn.classList.add('confirm');
+  btn.querySelector('span')!.textContent = 'もう一回';
+  setTimeout(() => {
+    btn.classList.remove('confirm');
+    btn.querySelector('span')!.textContent = 'リセット';
+  }, 2500);
+});
+
+$('rotate').addEventListener('click', () => game.rotate());
+$('tilt').addEventListener('click', () => {
+  game.tilt();
+  $('tilt').classList.toggle('on');
+});
+$('finish').addEventListener('click', () => finish());
+
+window.addEventListener('keydown', (e) => {
+  if (game.mode !== 'play') return;
+  if (e.key === 'r' || e.key === 'R') game.rotate();
+  else if (e.key === 't' || e.key === 'T') {
+    game.tilt();
+    $('tilt').classList.toggle('on');
+  } else if (e.key === 'z' && (e.ctrlKey || e.metaKey)) game.undo();
+  else if (e.key === 'Escape') selectFood(null);
+});
+
+function finish(): void {
+  if (!game.finish()) return;
+  for (const b of foodBtns.values()) b.classList.remove('on');
+  $('hud').classList.add('hidden');
+  updateInsets();
+}
+
+// ---------- 結果 ----------
+
+let cardBlob: Blob | null = null;
+let lastResult: ScoreResult | null = null;
+
+game.onShot = (photo) => {
+  sfx.shutter();
+  const f = $('flash');
+  f.classList.remove('go');
+  void f.offsetWidth;
+  f.classList.add('go');
+  const result = scoreBento(game.evaluate());
+  lastResult = result;
+  const boxDef = BOXES[game.boxIndex];
+  void waitFonts().then(() => {
+    const card = buildCard(photo, result, boxDef.name);
+    const wrap = $('card-wrap');
+    wrap.innerHTML = '';
+    wrap.appendChild(card);
+    const prev = save.best[boxDef.id] ?? 0;
+    const extra: string[] = [];
+    if (result.combos.length) extra.push(`コンボ：${result.combos.join('・')}`);
+    if (result.total > prev) {
+      save.best[boxDef.id] = result.total;
+      persist();
+      if (prev > 0) extra.push('この弁当箱のベスト更新！');
+    }
+    $('result-extra').textContent = extra.join('　');
+    $('result').classList.remove('hidden');
+    sfx.fanfare(result.total);
+    cardBlob = null;
+    setTimeout(() => card.toBlob((b) => (cardBlob = b), 'image/jpeg', 0.9), 30);
+  });
+};
+
+function shareText(): string {
+  const r = lastResult!;
+  return `『${r.title}』${r.total}点のお弁当ができました！ ${HASHTAG}`;
+}
+
+function pageUrl(): string {
+  return location.origin + location.pathname;
+}
+
+async function getBlob(): Promise<Blob | null> {
+  for (let i = 0; i < 40 && !cardBlob; i++) await new Promise((r) => setTimeout(r, 50));
+  return cardBlob;
+}
+
+$('save').addEventListener('click', async () => {
+  const b = await getBlob();
+  if (!b) return;
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(b);
+  a.download = `bento-${Date.now()}.jpg`;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+});
+
+$('share').addEventListener('click', async () => {
+  const b = await getBlob();
+  if (!b) return;
+  const file = new File([b], 'bento.jpg', { type: 'image/jpeg' });
+  const data: ShareData = { text: shareText(), url: pageUrl(), files: [file] };
+  try {
+    if (navigator.canShare?.(data)) await navigator.share(data);
+    else if (navigator.share) await navigator.share({ text: shareText(), url: pageUrl() });
+    else toast('この環境ではシェアできません。画像を保存してね');
+  } catch {
+    // キャンセル
+  }
+});
+
+$('post-x').addEventListener('click', () => {
+  const u = `https://x.com/intent/post?text=${encodeURIComponent(shareText())}&url=${encodeURIComponent(pageUrl())}`;
+  window.open(u, '_blank', 'noopener');
+});
+
+$('again').addEventListener('click', () => {
+  $('result').classList.add('hidden');
+  $('hud').classList.remove('hidden');
+  game.resumePlay();
+  updateInsets();
+  updateHud();
+});
+
+$('new').addEventListener('click', () => toTitle());
+
+// ---------- ループ ----------
+
+let last = performance.now();
+function loop(now: number): void {
+  const dt = Math.min(0.05, (now - last) / 1000);
+  last = now;
+  try {
+    game.frame(dt);
+  } catch (err) {
+    console.error(err);
+  }
+  requestAnimationFrame(loop);
+}
+
+showBox();
+soundLabel();
+resize();
+game.snapCamera();
+requestAnimationFrame(loop);
+
+export const api = { game, startPlay, toTitle, finish, selectFood, updateHud };
+
+if (import.meta.env.DEV) void import('./dev').then((m) => m.initDev(api));
