@@ -95,7 +95,10 @@
         <span>ぎゅっ</span>
       </button>
       <div class="bottombar">
-        <div id="tray"></div>
+        <div class="tray-col">
+          <div id="tabs"></div>
+          <div id="tray"></div>
+        </div>
         <div id="cancel-zone">ここで離すと取りやめ</div>
         <div class="tools">
           <button id="rotate" class="tool-btn" aria-label="回転">
@@ -122,6 +125,7 @@
     <div id="result" class="screen hidden">
       <div class="result-inner">
         <div id="card-wrap"></div>
+        <ul id="tips"></ul>
         <div id="result-extra"></div>
         <div class="row">
           <button id="save" class="sub-btn">画像を保存</button>

@@ -315,7 +315,7 @@ svg {
   bottom: calc(var(--safe-bottom) + 10px);
   max-width: 640px;
   margin: 0 auto;
-  height: 124px;
+  height: 150px;
   background: var(--panel);
   border-radius: 28px;
   box-shadow: 0 -4px 18px rgba(120, 80, 50, 0.12);
@@ -481,8 +481,8 @@ svg {
 
 #card-wrap canvas {
   max-width: 100%;
-  max-height: calc(100vh - 210px);
-  max-height: calc(100dvh - 210px);
+  max-height: calc(100vh - 290px);
+  max-height: calc(100dvh - 290px);
   height: auto;
   border-radius: 18px;
   box-shadow: 0 10px 30px rgba(0, 0, 0, 0.25);
@@ -745,7 +745,7 @@ button:focus:not(:focus-visible) {
   pointer-events: auto;
   position: absolute;
   right: max(16px, calc(50% - 304px));
-  bottom: calc(var(--safe-bottom) + 146px);
+  bottom: calc(var(--safe-bottom) + 172px);
   width: 66px;
   height: 66px;
   border-radius: 50%;
@@ -777,4 +777,70 @@ button:focus:not(:focus-visible) {
 
 .push-fab:active {
   transform: translateY(3px);
+}
+
+/* ---------- タブ・講評 ---------- */
+
+.tray-col {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+#tabs {
+  display: flex;
+  gap: 4px;
+  padding: 0 4px;
+}
+
+.tab {
+  flex: 1;
+  background: none;
+  font-size: 12px;
+  font-weight: 800;
+  color: var(--sub);
+  padding: 5px 0;
+  border-radius: 999px;
+}
+
+.tab.on {
+  background: #fff;
+  color: var(--accent-dark);
+  box-shadow: 0 2px 0 #ead9c8;
+}
+
+#tray .food-btn {
+  height: 92px;
+}
+
+#tips {
+  list-style: none;
+  margin: 0;
+  padding: 8px 12px;
+  background: rgba(255, 250, 244, 0.95);
+  border-radius: 16px;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px 10px;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+#tips li b {
+  display: inline-block;
+  font-size: 10px;
+  color: #fff;
+  background: var(--accent);
+  border-radius: 6px;
+  padding: 0 5px;
+  margin-right: 5px;
+}
+
+#tips li.perfect {
+  grid-column: 1 / -1;
+  text-align: center;
+  color: #e5533d;
 }

@@ -25,7 +25,17 @@ export interface ScoreResult {
   counts: Map<string, number>;
   shares: Record<ColorTag, number>;
   nut: Record<NutriTag, number>;
+  /** 点が伸びなかった理由（項目ごとに一言） */
+  tips: { cat: string; text: string }[];
 }
+
+const COLOR_NAMES: Record<ColorTag, string> = {
+  white: '白',
+  brown: '茶',
+  yellow: '黄',
+  red: '赤',
+  green: '緑',
+};
 
 export const COLORS: ColorTag[] = ['white', 'brown', 'yellow', 'red', 'green'];
 
@@ -123,6 +133,48 @@ export function scoreBento(input: ScoreInput): ScoreResult {
   };
   const total = r.nutrition + r.taste + r.color + r.packing;
 
+  // なぜその点数か
+  const tips: { cat: string; text: string }[] = [];
+  if (r.nutrition < 23 && nt > 0) {
+    const sh = { staple: nut.staple / nt, main: nut.main / nt, veg: nut.veg / nt };
+    let t = '';
+    if (nut.veg === 0) t = '野菜がゼロ';
+    else if (nut.staple === 0) t = 'ごはんがない';
+    else if (nut.main === 0) t = 'メインのおかずがない';
+    else if (edible.length < 4) t = '品数が少ない';
+    else if (sh.staple > 3 / 7 + 0.12) t = 'ごはんが多め';
+    else if (sh.main > 2 / 7 + 0.12) t = 'おかずが多め';
+    else if (sh.veg < 2 / 7 - 0.1) t = '野菜が少なめ';
+    else t = 'ごはん3：おかず2：野菜2 が理想';
+    tips.push({ cat: '栄養', text: t });
+  }
+  if (r.taste < 23 && edible.length > 0) {
+    let maxShare = 0;
+    for (const [id, c] of counts)
+      if (id !== 'baran') maxShare = Math.max(maxShare, c / edible.length);
+    let t = '';
+    if (edible.length >= 6 && maxShare > 0.45) t = '同じ食材ばかりで飽きる';
+    else if (kinds < 6) t = `種類を増やそう（今 ${kinds} 種）`;
+    else if (combos.length < 3) t = '相性のいい組み合わせ（コンボ）を探そう';
+    tips.push({ cat: 'おいしさ', text: t || 'あと少し' });
+  }
+  if (r.color < 23 && kept.length > 0) {
+    const missing = COLORS.filter((c) => shares[c] < 0.05);
+    const top = COLORS.reduce((a, c) => (shares[c] > shares[a] ? c : a), COLORS[0]);
+    const t = missing.length
+      ? `足りない色：${missing.map((c) => COLOR_NAMES[c]).join('・')}`
+      : `${COLOR_NAMES[top]}が多すぎ`;
+    tips.push({ cat: '色合い', text: t });
+  }
+  if (r.packing < 23) {
+    let t = '';
+    if (spilled > 0) t = `箱の外にこぼれた（${spilled}個）`;
+    else if (overflow > 0) t = `フチからはみ出し（${overflow}個）`;
+    else if (f < 0.7) t = `すき間が多い（${Math.round(f * 100)}%）。「ぎゅっ」で詰めよう`;
+    else t = '詰め込みすぎ';
+    tips.push({ cat: '詰込み度', text: t });
+  }
+
   const [title, comment] = nameBento({
     total,
     r,
@@ -150,6 +202,7 @@ export function scoreBento(input: ScoreInput): ScoreResult {
     counts,
     shares,
     nut,
+    tips,
   };
 }
 

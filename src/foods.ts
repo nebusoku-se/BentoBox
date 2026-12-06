@@ -29,6 +29,8 @@ export interface FoodDef {
   round?: boolean;
   /** 落下音の高さ */
   pitch: number;
+  /** トレイ用の短い名前 */
+  short?: string;
   shapes: () => ShapeSpec[];
   build: () => THREE.Object3D;
 }
@@ -616,6 +618,7 @@ export const FOODS: FoodDef[] = [
   {
     id: 'tako',
     name: 'タコさんウインナー',
+    short: 'タコさん',
     category: '主菜',
     nutri: { main: 0.5 },
     colors: { red: 1 },

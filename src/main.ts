@@ -5,6 +5,7 @@ import { FOODS, type FoodDef } from './foods';
 import { makeThumbs } from './thumbs';
 import { colorShares, COLORS, findCombos, scoreBento, type ScoreResult } from './scoring';
 import { todayLabel, todaysTheme, type Theme } from './themes';
+import type { FoodDef as Food } from './foods';
 import { buildCard, HASHTAG } from './card';
 import { waitFonts } from './fontwait';
 import * as sfx from './audio';
@@ -74,12 +75,14 @@ function soundLabel(): void {
 
 $('prev-box').addEventListener('click', () => {
   game.setBox(game.boxIndex - 1);
+  game.fillSample();
   sfx.click();
   showBox();
   updateInsets();
 });
 $('next-box').addEventListener('click', () => {
   game.setBox(game.boxIndex + 1);
+  game.fillSample();
   sfx.click();
   showBox();
   updateInsets();
@@ -164,10 +167,36 @@ function setPush(on: boolean): void {
   }
 }
 
+// カテゴリのタブ
+const TABS: { cat: Food['category']; label: string }[] = [
+  { cat: '主食', label: 'ごはん' },
+  { cat: '主菜', label: 'おかず' },
+  { cat: '副菜', label: '副菜' },
+  { cat: 'アクセント', label: 'かざり' },
+];
+let currentTab: Food['category'] = '主食';
+const tabBtns = TABS.map((t) => {
+  const b = document.createElement('button');
+  b.className = 'tab';
+  b.textContent = t.label;
+  b.addEventListener('click', () => {
+    setTab(t.cat);
+    sfx.click();
+  });
+  $('tabs').appendChild(b);
+  return b;
+});
+function setTab(cat: Food['category']): void {
+  currentTab = cat;
+  TABS.forEach((t, i) => tabBtns[i].classList.toggle('on', t.cat === cat));
+  for (const def of FOODS) foodBtns.get(def.id)!.classList.toggle('hidden', def.category !== cat);
+  tray.scrollLeft = 0;
+}
+
 for (const def of FOODS) {
   const b = document.createElement('button');
   b.className = 'food-btn';
-  b.innerHTML = `<img alt="" src="${thumbs.get(def.id)}"><span>${def.name}</span>`;
+  b.innerHTML = `<img alt="" src="${thumbs.get(def.id)}"><span>${def.short ?? def.name}</span>`;
   b.addEventListener('click', () => {
     sfx.initAudio();
     selectFood(game.selected === def ? null : def);
@@ -175,6 +204,8 @@ for (const def of FOODS) {
   tray.appendChild(b);
   foodBtns.set(def.id, b);
 }
+
+setTab(currentTab);
 
 function setHint(msg: string): void {
   $('hint').textContent = msg;
@@ -311,7 +342,7 @@ game.onLid = (floating) => {
 
 let cardBlob: Blob | null = null;
 let lastResult: ScoreResult | null = null;
-let themeResult: { name: string; cleared: boolean } | null = null;
+let themeResult: { name: string; cleared: boolean; date: string } | null = null;
 
 game.onShot = (photo) => {
   sfx.shutter();
@@ -324,7 +355,7 @@ game.onShot = (photo) => {
   const boxDef = BOXES[game.boxIndex];
   void waitFonts().then(() => {
     const cleared = theme ? theme.judge(result) : false;
-    themeResult = theme ? { name: theme.name, cleared } : null;
+    themeResult = theme ? { name: theme.name, cleared, date: todayLabel() } : null;
     const card = buildCard(photo, result, boxDef.name, themeResult);
     const wrap = $('card-wrap');
     wrap.innerHTML = '';
@@ -339,6 +370,9 @@ game.onShot = (photo) => {
       if (prev > 0) extra.push('この弁当箱のベスト更新！');
     }
     $('result-extra').textContent = extra.join('　');
+    $('tips').innerHTML = result.tips.length
+      ? result.tips.map((t) => `<li><b>${t.cat}</b>${t.text}</li>`).join('')
+      : '<li class="perfect">どの項目もほぼ満点！</li>';
     $('result').classList.remove('hidden');
     sfx.fanfare(result.total);
     cardBlob = null;
@@ -349,7 +383,7 @@ game.onShot = (photo) => {
 function shareText(): string {
   const r = lastResult!;
   const t = themeResult
-    ? `今日のお題「${themeResult.name}」${themeResult.cleared ? 'クリア！' : '失敗…'}\n`
+    ? `${themeResult.date}のお題「${themeResult.name}」${themeResult.cleared ? 'クリア！' : '失敗…'}\n`
     : '';
   return `${t}『${r.title}』${r.total}点のお弁当ができました！ ${HASHTAG}`;
 }
@@ -417,6 +451,7 @@ function loop(now: number): void {
 }
 
 showBox();
+game.fillSample();
 soundLabel();
 resize();
 game.snapCamera();

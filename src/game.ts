@@ -3,7 +3,7 @@ import * as CANNON from 'cannon-es';
 import { CONFIG } from './config';
 import { createStage, type Stage } from './scene';
 import { BOXES, buildBento, buildLid, disposeBento, type Bento } from './boxes';
-import { makeBody, setBodyScale, type FoodDef } from './foods';
+import { FOOD_BY_ID, makeBody, setBodyScale, type FoodDef } from './foods';
 import * as sfx from './audio';
 import type { ItemState, ScoreInput } from './scoring';
 
@@ -154,7 +154,9 @@ export class Game {
   startPlay(): void {
     this.mode = 'play';
     this.physicsOn = true;
-    this.bento.group.rotation.y = 0;
+    this.clearFoods();
+    // タイトルで回っていたカメラを近い向きから戻す
+    this.cam.yaw = Math.atan2(Math.sin(this.cam.yaw), Math.cos(this.cam.yaw));
     this.camGoal.yaw = 0;
     this.camGoal.pitch = CONFIG.cameraPitch;
     this.updateCamGoal();
@@ -165,9 +167,43 @@ export class Game {
     this.clearFoods();
     this.mode = 'title';
     this.physicsOn = true;
-    this.camGoal.yaw = 0;
     this.camGoal.pitch = TITLE_PITCH;
     this.updateCamGoal();
+    this.fillSample();
+  }
+
+  /** タイトル用の見本弁当（箱の大きさに合わせて並べる） */
+  fillSample(): void {
+    this.clearFoods();
+    let hx = 0;
+    let hz = 0;
+    for (const [x, z] of this.bento.inner) {
+      hx = Math.max(hx, Math.abs(x));
+      hz = Math.max(hz, Math.abs(z));
+    }
+    const plan: [string, number, number, number][] = [
+      ['lettuce', 0.42, -0.5, 0],
+      ['rice', -0.5, -0.3, 0],
+      ['ume', -0.5, -0.3, 0],
+      ['tamago', -0.62, 0.55, 2],
+      ['tamago', -0.3, 0.55, 2],
+      ['karaage', 0.3, -0.5, 0],
+      ['karaage', 0.62, -0.42, 3],
+      ['broccoli', 0.3, 0.5, 0],
+      ['tomato', 0.68, 0.35, 0],
+      ['tako', 0.48, 0.12, 1],
+    ];
+    for (const [id, u, v, yaw] of plan) {
+      const def = FOOD_BY_ID.get(id);
+      if (!def) continue;
+      let x = u * hx * 0.85;
+      let z = v * hz * 0.85;
+      for (let i = 0; i < 6 && !this.bento.contains(x, z, -1); i++) {
+        x *= 0.85;
+        z *= 0.85;
+      }
+      this.dropAt(def, x, z, yaw);
+    }
   }
 
   resumePlay(): void {
@@ -352,7 +388,8 @@ export class Game {
   private drop(): boolean {
     const g = this.ghost;
     const def = this.selected;
-    if (!g || !def || !g.visible || this.overCancel || this.mode !== 'play') return false;
+    if (!g || !def || !g.visible || this.overCancel) return false;
+    if (this.mode !== 'play' && this.mode !== 'title') return false;
     if (this.full) return false;
     const body = makeBody(def, this.foodMat);
     body.position.set(g.position.x, this.ghostBaseY, g.position.z);
@@ -366,7 +403,7 @@ export class Game {
       const v = Math.abs(e.contact.getImpactVelocityAlongNormal());
       if (v > 1.2 && this.time - p.lastSound > 0.09) {
         p.lastSound = this.time;
-        sfx.pop(def.pitch, Math.min(1, v / 14));
+        if (this.mode !== 'title') sfx.pop(def.pitch, Math.min(1, v / 14));
       }
     });
     this.placed.push(p);
@@ -738,7 +775,7 @@ export class Game {
 
   frame(dt: number): void {
     this.time += dt;
-    if (this.mode === 'title') this.bento.group.rotation.y += dt * 0.45;
+    if (this.mode === 'title') this.camGoal.yaw += dt * 0.35;
 
     if (this.physicsOn) {
       if (this.mode === 'play') this.applyPush(dt);

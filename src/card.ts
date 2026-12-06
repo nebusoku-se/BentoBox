@@ -41,7 +41,7 @@ export function buildCard(
   photo: HTMLCanvasElement,
   r: ScoreResult,
   boxName: string,
-  theme: { name: string; cleared: boolean } | null = null,
+  theme: { name: string; cleared: boolean; date: string } | null = null,
 ): HTMLCanvasElement {
   const W = 1080;
   const H = 1440;
@@ -112,7 +112,7 @@ export function buildCard(
     ctx.fillStyle = col;
     ctx.textAlign = 'center';
     ctx.font = `800 22px ${FONT}`;
-    ctx.fillText('今日のお題', 0, -40);
+    ctx.fillText(`${theme.date}のお題`, 0, -40);
     fitText(ctx, theme.name, 128, 26);
     ctx.fillText(theme.name, 0, -6);
     ctx.font = `800 46px ${FONT}`;
