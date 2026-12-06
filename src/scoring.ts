@@ -137,7 +137,7 @@ export function scoreBento(input: ScoreInput): ScoreResult {
   const tips: { cat: string; text: string }[] = [];
   if (r.nutrition < 23 && nt > 0) {
     const sh = { staple: nut.staple / nt, main: nut.main / nt, veg: nut.veg / nt };
-    let t = '';
+    let t: string;
     if (nut.veg === 0) t = '野菜がゼロ';
     else if (nut.staple === 0) t = 'ごはんがない';
     else if (nut.main === 0) t = 'メインのおかずがない';
@@ -167,7 +167,7 @@ export function scoreBento(input: ScoreInput): ScoreResult {
     tips.push({ cat: '色合い', text: t });
   }
   if (r.packing < 23) {
-    let t = '';
+    let t: string;
     if (spilled > 0) t = `箱の外にこぼれた（${spilled}個）`;
     else if (overflow > 0) t = `フチからはみ出し（${overflow}個）`;
     else if (f < 0.7) t = `すき間が多い（${Math.round(f * 100)}%）。「ぎゅっ」で詰めよう`;
