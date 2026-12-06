@@ -116,6 +116,29 @@ function toTitle(): void {
 const thumbs = makeThumbs(FOODS);
 const tray = $('tray');
 const foodBtns = new Map<string, HTMLButtonElement>();
+
+// 押し込みツール（トレイの先頭）
+const pushBtn = document.createElement('button');
+pushBtn.className = 'food-btn push-btn';
+pushBtn.innerHTML = `<svg viewBox="0 0 24 24"><path d="M12 3v11" /><path d="M7 10l5 5 5-5" /><path d="M5 20h14" /></svg><span>ぎゅっ</span>`;
+pushBtn.addEventListener('click', () => {
+  sfx.initAudio();
+  setPush(!game.pushMode);
+});
+tray.appendChild(pushBtn);
+
+function setPush(on: boolean): void {
+  if (on) selectFood(null);
+  game.setPushMode(on);
+  pushBtn.classList.toggle('on', on);
+  if (on) {
+    sfx.select();
+    setHint('押したいところを長押しで、ぎゅっと詰める');
+  } else if (game.mode === 'play' && !game.selected) {
+    setHint('スワイプでカメラを傾けられます');
+  }
+}
+
 for (const def of FOODS) {
   const b = document.createElement('button');
   b.className = 'food-btn';
@@ -134,11 +157,12 @@ function setHint(msg: string): void {
 
 function selectFood(def: FoodDef | null): void {
   game.select(def);
+  if (def) pushBtn.classList.remove('on');
   for (const [id, b] of foodBtns) b.classList.toggle('on', id === def?.id);
   if (def) {
     sfx.select();
-    setHint(`${def.name}：お弁当箱をタップ（なぞって位置調整）`);
-  } else if (game.mode === 'play') {
+    setHint(`${def.name}：タップで置く・なぞって位置調整`);
+  } else if (game.mode === 'play' && !game.pushMode) {
     setHint('スワイプでカメラを傾けられます');
   }
   updateHud();
@@ -152,7 +176,17 @@ function updateHud(): void {
   $<HTMLButtonElement>('finish').disabled = n === 0;
   $<HTMLButtonElement>('rotate').disabled = !game.selected;
   $<HTMLButtonElement>('tilt').disabled = !game.selected;
+  $('rotate').querySelector('span')!.textContent = `回転 ${game.rotationDeg}°`;
+  $('tilt').classList.toggle('on', game.isTilted);
 }
+
+// 置くのをやめる領域（下のトレイ）
+game.cancelRect = () => document.querySelector('.bottombar')?.getBoundingClientRect() ?? null;
+game.onPlaceDrag = (state) => {
+  const z = $('cancel-zone');
+  z.classList.toggle('show', state !== 'none');
+  z.classList.toggle('hot', state === 'cancel');
+};
 
 let lastCount = 0;
 game.onChange = () => {
@@ -184,24 +218,33 @@ $('reset').addEventListener('click', () => {
   }, 2500);
 });
 
-$('rotate').addEventListener('click', () => game.rotate());
+$('rotate').addEventListener('click', () => {
+  game.rotate();
+  updateHud();
+});
 $('tilt').addEventListener('click', () => {
   game.tilt();
-  $('tilt').classList.toggle('on');
+  updateHud();
 });
 $('finish').addEventListener('click', () => finish());
 
 window.addEventListener('keydown', (e) => {
   if (game.mode !== 'play') return;
-  if (e.key === 'r' || e.key === 'R') game.rotate();
-  else if (e.key === 't' || e.key === 'T') {
+  if (e.key === 'r' || e.key === 'R') {
+    game.rotate();
+    updateHud();
+  } else if (e.key === 't' || e.key === 'T') {
     game.tilt();
-    $('tilt').classList.toggle('on');
+    updateHud();
   } else if (e.key === 'z' && (e.ctrlKey || e.metaKey)) game.undo();
-  else if (e.key === 'Escape') selectFood(null);
+  else if (e.key === 'Escape') {
+    selectFood(null);
+    setPush(false);
+  }
 });
 
 function finish(): void {
+  setPush(false);
   if (!game.finish()) return;
   for (const b of foodBtns.values()) b.classList.remove('on');
   $('hud').classList.add('hidden');

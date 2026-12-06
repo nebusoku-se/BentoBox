@@ -95,6 +95,17 @@ export function roll(pitch = 1): void {
   noise(t, 0.025, 0.05, 'bandpass', 3000 * pitch, 3);
 }
 
+/** 押し込みの「むぎゅ」 */
+export function squish(): void {
+  const c = ready();
+  if (!c) return;
+  const t = c.currentTime;
+  const p = 0.9 + Math.random() * 0.2;
+  tone('sine', 260 * p, 150 * p, t, 0.16, 0.22, 0.02);
+  tone('triangle', 520 * p, 300 * p, t, 0.1, 0.06, 0.02);
+  noise(t, 0.12, 0.08, 'lowpass', 700);
+}
+
 /** 回転の「カチッ」 */
 export function click(): void {
   const c = ready();

@@ -531,3 +531,42 @@ svg {
 button:focus:not(:focus-visible) {
   outline: none;
 }
+
+.push-btn svg {
+  width: 40px;
+  height: 40px;
+  margin: 12px 0 10px;
+  color: var(--accent-dark);
+}
+
+.bottombar {
+  position: absolute;
+}
+
+#cancel-zone {
+  position: absolute;
+  inset: 0;
+  border-radius: 28px;
+  display: grid;
+  place-items: center;
+  font-weight: 800;
+  font-size: 17px;
+  color: var(--sub);
+  background: rgba(255, 246, 236, 0.94);
+  border: 3px dashed #e0c6ae;
+  opacity: 0;
+  pointer-events: none;
+  transition:
+    opacity 0.15s,
+    background 0.15s;
+}
+
+#cancel-zone.show {
+  opacity: 1;
+}
+
+#cancel-zone.hot {
+  background: #ffe1d6;
+  border-color: #e5533d;
+  color: #e5533d;
+}

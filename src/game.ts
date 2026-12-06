@@ -15,6 +15,8 @@ interface Placed {
   body: CANNON.Body;
   lastSound: number;
   lastRoll: number;
+  /** 押し込まれてつぶれている量 0..1 */
+  squish: number;
 }
 
 interface Cam {
@@ -38,12 +40,28 @@ export class Game {
   insets = { top: 0, bottom: 0 };
   onChange: (() => void) | null = null;
   onShot: ((photo: HTMLCanvasElement) => void) | null = null;
+  /** ここで指を離すと置くのをやめる領域（画面座標） */
+  cancelRect: (() => DOMRect | null) | null = null;
+  /** 配置ドラッグの状態が変わったとき */
+  onPlaceDrag: ((state: 'none' | 'drag' | 'cancel') => void) | null = null;
 
   private ghost: THREE.Object3D | null = null;
   private ghostBaseY = 0;
   private ghostXZ: { x: number; z: number } | null = null;
   private yawStep = 0;
   private tilted = false;
+  /** ゴーストの向きの目標（表示はここへ滑らかに回る） */
+  private ghostTarget = new THREE.Quaternion();
+  private ghostHiddenUntil = 0;
+  private replaceT = 0;
+  private overCancel = false;
+  private dragMoved = false;
+  /** 押し込みモード */
+  pushMode = false;
+  private pushAt: { x: number; y: number; z: number } | null = null;
+  private pushSoundT = 0;
+  private jiggleT = 0;
+  private pusher: THREE.Mesh;
   private marker: THREE.Mesh;
   private foodMat = new CANNON.Material('food');
   private boxMat = new CANNON.Material('box');
@@ -52,7 +70,7 @@ export class Game {
   private time = 0;
   private physicsOn = true;
   private shootT = -1;
-  private drag: { id: number; x: number; y: number; kind: 'cam' | 'place' } | null = null;
+  private drag: { id: number; x: number; y: number; kind: 'cam' | 'place' | 'push' } | null = null;
   private raycaster = new THREE.Raycaster();
   private rayResult = new CANNON.RaycastResult();
   private canvas: HTMLCanvasElement;
@@ -91,6 +109,21 @@ export class Game {
     this.marker.renderOrder = 2;
     this.marker.visible = false;
     this.stage.scene.add(this.marker);
+
+    // 押し込みの目印（指先の丸）
+    this.pusher = new THREE.Mesh(
+      new THREE.SphereGeometry(1, 24, 12, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, 0.35, 1),
+      new THREE.MeshStandardMaterial({
+        color: '#ff9a62',
+        roughness: 0.5,
+        transparent: true,
+        opacity: 0.75,
+        depthWrite: false,
+      }),
+    );
+    this.pusher.renderOrder = 3;
+    this.pusher.visible = false;
+    this.stage.scene.add(this.pusher);
 
     this.setBox(0);
     this.bindPointer();
@@ -151,7 +184,15 @@ export class Game {
 
   // ---------- 食材の操作 ----------
 
+  setPushMode(on: boolean): void {
+    if (on) this.select(null);
+    this.pushMode = on;
+    this.pushAt = null;
+    this.pusher.visible = false;
+  }
+
   select(def: FoodDef | null): void {
+    if (def) this.pushMode = false;
     if (this.ghost) {
       this.ghost.removeFromParent();
       this.ghost = null;
@@ -162,19 +203,40 @@ export class Game {
     this.ghost = def.build();
     this.ghost.visible = false;
     this.stage.scene.add(this.ghost);
-    if (this.ghostXZ && this.lastPointerMouse) this.placeGhost(this.ghostXZ.x, this.ghostXZ.z);
+    this.ghostTarget.copy(this.ghostQuat());
+    this.ghost.quaternion.copy(this.ghostTarget);
+    // 選んだ時点で箱の上に浮かべておく（向きを確かめてから置けるように）
+    const at = this.ghostXZ ?? { x: 0, z: 0 };
+    this.placeGhost(at.x, at.z);
+  }
+
+  /** 現在の回転角（度） */
+  get rotationDeg(): number {
+    return Math.round((this.yawStep * CONFIG.rotateStep * 180) / Math.PI);
+  }
+
+  get isTilted(): boolean {
+    return this.tilted;
   }
 
   rotate(): void {
     this.yawStep = (this.yawStep + 1) % 8;
     sfx.click();
-    if (this.ghost?.visible && this.ghostXZ) this.placeGhost(this.ghostXZ.x, this.ghostXZ.z);
+    this.refreshGhost();
   }
 
   tilt(): void {
     this.tilted = !this.tilted;
     sfx.click();
-    if (this.ghost?.visible && this.ghostXZ) this.placeGhost(this.ghostXZ.x, this.ghostXZ.z);
+    this.refreshGhost();
+  }
+
+  private refreshGhost(): void {
+    this.ghostTarget.copy(this.ghostQuat());
+    if (this.ghost && !this.overCancel) {
+      const at = this.ghostXZ ?? { x: 0, z: 0 };
+      this.placeGhost(at.x, at.z);
+    }
   }
 
   get full(): boolean {
@@ -203,11 +265,14 @@ export class Game {
     this.select(def);
     this.yawStep = yawStep;
     this.tilted = tilted;
+    this.ghostTarget.copy(this.ghostQuat());
+    this.ghostHiddenUntil = 0;
     this.placeGhost(x, z);
     const ok = this.drop();
     this.yawStep = prev.yaw;
     this.tilted = prev.tilt;
     this.select(prev.sel);
+    this.ghostHiddenUntil = 0;
     return ok;
   }
 
@@ -234,10 +299,12 @@ export class Game {
   private placeGhost(x: number, z: number): void {
     const g = this.ghost;
     if (!g) return;
+    const shown = g.quaternion.clone();
     g.position.set(0, 0, 0);
-    g.quaternion.copy(this.ghostQuat());
+    g.quaternion.copy(this.ghostTarget);
     g.updateMatrixWorld(true);
     const bb = new THREE.Box3().setFromObject(g);
+    g.quaternion.copy(shown);
     const hx = Math.max(-bb.min.x, bb.max.x) * 0.8;
     const hz = Math.max(-bb.min.z, bb.max.z) * 0.8;
     let top = 0;
@@ -251,25 +318,27 @@ export class Game {
     }
     this.ghostBaseY = top - bb.min.y + CONFIG.dropClearance;
     g.position.set(x, this.ghostBaseY, z);
-    g.visible = true;
+    const show = this.time >= this.ghostHiddenUntil;
+    g.visible = show;
     this.ghostXZ = { x, z };
     this.marker.position.set(x, center + 0.08, z);
     this.marker.scale.setScalar(Math.max(Math.max(hx, hz) / 0.8, 0.9));
-    this.marker.visible = true;
+    this.marker.visible = show;
   }
 
   private drop(): boolean {
     const g = this.ghost;
     const def = this.selected;
-    if (!g || !def || !g.visible || this.mode !== 'play') return false;
+    if (!g || !def || !g.visible || this.overCancel || this.mode !== 'play') return false;
     if (this.full) return false;
     const body = makeBody(def, this.foodMat);
     body.position.set(g.position.x, this.ghostBaseY, g.position.z);
-    const q = this.ghostQuat();
+    const q = this.ghostTarget;
     body.quaternion.set(q.x, q.y, q.z, q.w);
+    g.quaternion.copy(q);
     body.velocity.set(0, -6, 0);
     this.world.addBody(body);
-    const p: Placed = { def, obj: g, body, lastSound: -1, lastRoll: 0 };
+    const p: Placed = { def, obj: g, body, lastSound: -1, lastRoll: 0, squish: 0 };
     body.addEventListener('collide', (e: { contact: CANNON.ContactEquation }) => {
       const v = Math.abs(e.contact.getImpactVelocityAlongNormal());
       if (v > 1.2 && this.time - p.lastSound > 0.09) {
@@ -279,10 +348,13 @@ export class Game {
     });
     this.placed.push(p);
     // 次のゴースト
+    // 次のゴースト：落ちた食材が収まるまで少し隠す
     this.ghost = def.build();
     this.ghost.visible = false;
+    this.ghost.quaternion.copy(this.ghostTarget);
     this.stage.scene.add(this.ghost);
     this.marker.visible = false;
+    this.ghostHiddenUntil = this.time + 0.45;
     this.onChange?.();
     return true;
   }
@@ -303,28 +375,33 @@ export class Game {
 
   // ---------- 入力 ----------
 
-  private lastPointerMouse = false;
-
   private bindPointer(): void {
     const c = this.canvas;
     c.addEventListener('pointerdown', (e) => {
       if (this.mode !== 'play' || this.drag) return;
       c.setPointerCapture(e.pointerId);
-      this.lastPointerMouse = e.pointerType === 'mouse';
       if (e.button === 2) return;
       this.drag = {
         id: e.pointerId,
         x: e.clientX,
         y: e.clientY,
-        kind: this.selected ? 'place' : 'cam',
+        kind: this.selected ? 'place' : this.pushMode ? 'push' : 'cam',
       };
+      if (this.pushMode) {
+        this.pushAt = this.pointerHit(e);
+        sfx.squish();
+        this.pushSoundT = 0;
+      }
+      this.overCancel = false;
+      this.dragMoved = false;
       if (this.selected) this.pointerToGhost(e);
     });
     c.addEventListener('pointermove', (e) => {
       if (this.mode !== 'play') return;
-      this.lastPointerMouse = e.pointerType === 'mouse';
       if (this.drag && this.drag.id === e.pointerId) {
-        if (this.drag.kind === 'cam') {
+        if (this.drag.kind === 'push') {
+          this.pushAt = this.pointerHit(e);
+        } else if (this.drag.kind === 'cam') {
           const dx = e.clientX - this.drag.x;
           const dy = e.clientY - this.drag.y;
           this.camGoal.yaw = THREE.MathUtils.clamp(this.camGoal.yaw - dx * 0.006, -0.7, 0.7);
@@ -332,7 +409,26 @@ export class Game {
           this.drag.x = e.clientX;
           this.drag.y = e.clientY;
         } else {
-          this.pointerToGhost(e);
+          if (
+            !this.dragMoved &&
+            Math.hypot(e.clientX - this.drag.x, e.clientY - this.drag.y) > 10
+          ) {
+            this.dragMoved = true;
+          }
+          const r = this.cancelRect?.();
+          this.overCancel =
+            !!r &&
+            e.clientX >= r.left &&
+            e.clientX <= r.right &&
+            e.clientY >= r.top &&
+            e.clientY <= r.bottom;
+          if (this.overCancel) {
+            if (this.ghost) this.ghost.visible = false;
+            this.marker.visible = false;
+          } else {
+            this.pointerToGhost(e);
+          }
+          if (this.dragMoved) this.onPlaceDrag?.(this.overCancel ? 'cancel' : 'drag');
         }
       } else if (!this.drag && e.pointerType === 'mouse' && this.selected) {
         this.pointerToGhost(e);
@@ -342,28 +438,92 @@ export class Game {
       if (!this.drag || this.drag.id !== e.pointerId) return;
       const kind = this.drag.kind;
       this.drag = null;
-      if (kind === 'place' && e.type === 'pointerup') {
-        if (this.drop()) {
-          if (e.pointerType === 'mouse') this.pointerToGhost(e);
+      if (kind === 'push') {
+        this.pushAt = null;
+        this.pusher.visible = false;
+      }
+      if (kind === 'place') {
+        if (this.overCancel || e.type !== 'pointerup') {
+          // 取り下げ：元の位置に浮かべ直す
+          this.overCancel = false;
+          if (e.type === 'pointerup') sfx.undo();
+          this.refreshGhost();
+        } else {
+          this.drop();
         }
+        this.onPlaceDrag?.('none');
       }
-      if (e.pointerType !== 'mouse' && this.ghost) {
-        this.ghost.visible = false;
-        this.marker.visible = false;
-      }
+      this.overCancel = false;
     };
     c.addEventListener('pointerup', end);
     c.addEventListener('pointercancel', end);
-    c.addEventListener('pointerleave', (e) => {
-      if (e.pointerType === 'mouse' && !this.drag && this.ghost) {
-        this.ghost.visible = false;
-        this.marker.visible = false;
-      }
-    });
     c.addEventListener('contextmenu', (e) => {
       e.preventDefault();
       if (this.mode === 'play' && this.selected) this.rotate();
     });
+  }
+
+  /** 画面上の点の先にある物体表面 */
+  private pointerHit(e: PointerEvent): { x: number; y: number; z: number } | null {
+    const r = this.canvas.getBoundingClientRect();
+    const ndc = new THREE.Vector2(
+      ((e.clientX - r.left) / r.width) * 2 - 1,
+      -((e.clientY - r.top) / r.height) * 2 + 1,
+    );
+    this.raycaster.setFromCamera(ndc, this.stage.camera);
+    const o = this.raycaster.ray.origin;
+    const d = this.raycaster.ray.direction;
+    const hit = this.world.raycastClosest(
+      new CANNON.Vec3(o.x, o.y, o.z),
+      new CANNON.Vec3(o.x + d.x * 300, o.y + d.y * 300, o.z + d.z * 300),
+      { skipBackfaces: true },
+      this.rayResult,
+    );
+    if (!hit) return null;
+    const h = this.rayResult.hitPointWorld;
+    return { x: h.x, y: h.y, z: h.z };
+  }
+
+  /** 押し込み：指の下の食材を下向きに押し、少し揺らして隙間に収める */
+  private applyPush(dt: number): void {
+    const at = this.pushAt;
+    if (!at) {
+      this.pusher.visible = false;
+      return;
+    }
+    const R = 2.6;
+    let any = false;
+    this.jiggleT += dt;
+    const jiggle = this.jiggleT > 0.07;
+    if (jiggle) this.jiggleT = 0;
+    let topY = at.y;
+    for (const p of this.placed) {
+      const b = p.body;
+      const d = Math.hypot(b.position.x - at.x, b.position.z - at.z);
+      if (d > R) continue;
+      const k = 1 - d / R;
+      any = true;
+      b.wakeUp();
+      b.applyForce(new CANNON.Vec3(0, -b.mass * 260 * k, 0), b.position);
+      if (jiggle) {
+        const j = b.mass * 2.2 * k;
+        b.applyImpulse(
+          new CANNON.Vec3((Math.random() * 2 - 1) * j, 0, (Math.random() * 2 - 1) * j),
+          b.position,
+        );
+      }
+      p.squish = Math.min(1, p.squish + dt * 8 * k);
+      topY = Math.max(topY, b.position.y);
+    }
+    this.pushSoundT += dt;
+    if (any && this.pushSoundT > 0.28) {
+      this.pushSoundT = 0;
+      sfx.squish();
+    }
+    const pulse = 1 + Math.sin(this.time * 18) * 0.06;
+    this.pusher.position.set(at.x, Math.min(at.y, topY + 1) + 0.15, at.z);
+    this.pusher.scale.set(R * 0.75 * pulse, 1, R * 0.75 * pulse);
+    this.pusher.visible = true;
   }
 
   private pointerToGhost(e: PointerEvent): void {
@@ -518,12 +678,19 @@ export class Game {
     if (this.mode === 'title') this.bento.group.rotation.y += dt * 0.45;
 
     if (this.physicsOn) {
+      if (this.mode === 'play') this.applyPush(dt);
       this.world.step(CONFIG.fixedStep, dt, CONFIG.maxSubSteps);
     }
     for (const p of this.placed) {
       const b = p.body;
       p.obj.position.set(b.position.x, b.position.y, b.position.z);
       p.obj.quaternion.set(b.quaternion.x, b.quaternion.y, b.quaternion.z, b.quaternion.w);
+      if (p.squish > 0.001) {
+        // むにっとつぶれて戻る
+        p.squish = Math.max(0, p.squish - dt * 3);
+        const sq = p.squish * 0.14;
+        p.obj.scale.set(1 + sq * 0.5, 1 - sq, 1 + sq * 0.5);
+      } else if (p.obj.scale.x !== 1) p.obj.scale.set(1, 1, 1);
       if (
         this.physicsOn &&
         p.def.round &&
@@ -537,7 +704,17 @@ export class Game {
       }
     }
 
+    if (this.ghost && this.mode === 'play' && !this.drag) {
+      this.replaceT += dt;
+      // 下の食材が動いても浮かぶ高さが合うように、ときどき置き直す
+      if (this.replaceT > 0.25 || (!this.ghost.visible && this.time >= this.ghostHiddenUntil)) {
+        this.replaceT = 0;
+        const at = this.ghostXZ ?? { x: 0, z: 0 };
+        this.placeGhost(at.x, at.z);
+      }
+    }
     if (this.ghost?.visible) {
+      this.ghost.quaternion.slerp(this.ghostTarget, 1 - Math.exp(-dt * 14));
       this.ghost.position.y = this.ghostBaseY + Math.sin(this.time * 5) * 0.15;
       const m = this.marker.material as THREE.MeshBasicMaterial;
       m.opacity = 0.6 + Math.sin(this.time * 6) * 0.25;
