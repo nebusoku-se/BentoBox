@@ -18,7 +18,7 @@ import {
 } from './foods';
 
 /** 上面にも頂点が並ぶ角丸の円柱（でこぼこさせても上がのっぺりしない） */
-export function puckGeo(r: number, h: number, e = 0.25, seg = 72): THREE.BufferGeometry {
+export function puckGeo(r: number, h: number, e = 0.25, seg = 52): THREE.BufferGeometry {
   const g = new THREE.SphereGeometry(1, seg, Math.round(seg / 2));
   // 極（頂点が集まる所）を横に向けて、上面にしわが出ないようにする
   g.rotateZ(Math.PI / 2);
@@ -56,7 +56,7 @@ export const RICE_VARIANTS: FoodDef[] = [
     build: () =>
       group(
         mesh(
-          memo('g.rice_s', () => riceify(denseRoundedBox(3.6, 2.4, 3.0, 0.6, 0.15))),
+          memo('g.rice_s', () => riceify(denseRoundedBox(3.6, 2.4, 3.0, 0.6, 0.22))),
           riceMat(),
         ),
       ),
@@ -330,7 +330,7 @@ export const MORE_FOODS: FoodDef[] = [
           [0.42, -1.95],
         ].map(([r, y]) => new THREE.Vector2(r, y));
         const curve = new THREE.SplineCurve(prof);
-        const l = new THREE.LatheGeometry(curve.getPoints(60), 40);
+        const l = new THREE.LatheGeometry(curve.getPoints(36), 28);
         const p = l.attributes.position;
         const cols: number[] = [];
         const brown = new THREE.Color('#c98345');
@@ -377,7 +377,7 @@ export const MORE_FOODS: FoodDef[] = [
     shapes: () => [{ kind: 'cyl', rt: 1.0, rb: 1.55, h: 1.5, seg: 10, pos: [0, 0.2, 0] }],
     build: () => {
       const g = memo('g.potesara', () => {
-        const b = bumpify(new THREE.IcosahedronGeometry(1.6, 4), 0.16, 2.2, 0.05, 11);
+        const b = bumpify(new THREE.IcosahedronGeometry(1.6, 3), 0.16, 2.2, 0.05, 11);
         b.scale(1, 0.62, 1);
         const p = b.attributes.position;
         for (let i = 0; i < p.count; i++) p.setY(i, Math.max(p.getY(i), -0.55));
@@ -599,7 +599,7 @@ export const MORE_FOODS: FoodDef[] = [
     pitch: 1.4,
     shapes: () => [{ kind: 'box', half: [1.55, 0.38, 1.05], pos: [0.25, 0.12, 0] }],
     build: () => {
-      const g = memo('g.takuan', () => puckGeo(1.05, 0.32, 0.35, 40));
+      const g = memo('g.takuan', () => puckGeo(1.05, 0.32, 0.35, 28));
       const mat = memo('m.takuan', () => glossy('#f2cf2a', 0.4, 0.4));
       const a = mesh(g, mat);
       const b = mesh(g, mat);
@@ -710,7 +710,7 @@ export const MORE_FOODS: FoodDef[] = [
             [0.01, 0.56],
           ].map(([r, y]) => new THREE.Vector2(r, y)),
         );
-        return bumpify(new THREE.LatheGeometry(curve.getPoints(40), 40), 0.025, 9, 0.01, 5);
+        return bumpify(new THREE.LatheGeometry(curve.getPoints(28), 28), 0.025, 9, 0.01, 5);
       });
       const calyx = memo('g.ichigo_calyx', () => {
         const s = new THREE.ExtrudeGeometry(starShape(6, 0.55, 0.2), {
@@ -726,7 +726,7 @@ export const MORE_FOODS: FoodDef[] = [
         const parts: THREE.BufferGeometry[] = [];
         const p = g.attributes.position;
         const n = g.attributes.normal;
-        for (let i = 0; i < p.count; i += 23) {
+        for (let i = 0; i < p.count; i += 9) {
           const y = p.getY(i);
           if (y < -1.0 || y > 0.35) continue;
           const s = new THREE.SphereGeometry(0.045, 6, 4);

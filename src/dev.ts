@@ -9,6 +9,7 @@ import { FOODS, FOOD_BY_ID } from './foods';
 import type { api as Api } from './main';
 import { FONT, FONT_DISPLAY, waitFonts } from './fontwait';
 import { seigaihaCanvas } from './textures';
+import { makeAtlas } from './thumbs';
 
 /** OGP 画像（1200×630）を作る */
 async function makeOgp(api: typeof Api): Promise<string> {
@@ -83,6 +84,7 @@ export function initDev(api: typeof Api): void {
     fill,
     score: () => game.evaluate(),
     ogp: () => makeOgp(api),
+    atlas: () => makeAtlas(FOODS),
     ready: false,
   };
   (window as unknown as { dev: typeof dev }).dev = dev;

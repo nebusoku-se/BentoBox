@@ -18,6 +18,8 @@ interface Placed {
   /** 見た目と当たり判定の大きさ（押し込むと縮み、離すと戻る） */
   scale: number;
   bodyScale: number;
+  /** ほぼ静止している時間（細かい震えが続く食材を眠らせるため） */
+  still: number;
 }
 
 interface Cam {
@@ -437,7 +439,16 @@ export class Game {
     g.quaternion.copy(q);
     body.velocity.set(0, -6, 0);
     this.world.addBody(body);
-    const p: Placed = { def, obj: g, body, lastSound: -1, lastRoll: 0, scale: 1, bodyScale: 1 };
+    const p: Placed = {
+      def,
+      obj: g,
+      body,
+      lastSound: -1,
+      lastRoll: 0,
+      scale: 1,
+      bodyScale: 1,
+      still: 0,
+    };
     body.addEventListener('collide', (e: { contact: CANNON.ContactEquation }) => {
       const v = Math.abs(e.contact.getImpactVelocityAlongNormal());
       if (v > 1.2 && this.time - p.lastSound > 0.09) {
@@ -824,6 +835,15 @@ export class Game {
       const b = p.body;
       p.obj.position.set(b.position.x, b.position.y, b.position.z);
       p.obj.quaternion.set(b.quaternion.x, b.quaternion.y, b.quaternion.z, b.quaternion.w);
+      // 積み重なると目に見えないほどの震えが続いて眠れないので、しばらく静かなら眠らせる
+      if (this.physicsOn && b.sleepState === CANNON.Body.AWAKE && p !== this.pressed) {
+        const e = b.velocity.lengthSquared() + b.angularVelocity.lengthSquared();
+        p.still = e < 1.0 ? p.still + dt : 0;
+        if (p.still > 1.5) {
+          b.sleep();
+          p.still = 0;
+        }
+      }
       if (p.scale < 1 || p.obj.scale.x !== 1) {
         // 押されている間は少し平たく
         const flat = p === this.pressed ? 0.9 : 1;

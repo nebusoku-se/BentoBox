@@ -364,7 +364,7 @@ export function starShape(n: number, ro: number, ri: number): THREE.Shape {
 /** 紙のおかずカップ（コーンやきんぴらで使う） */
 export function cupGeometry(): THREE.BufferGeometry {
   return memo('g.cup', () => {
-    const c = new THREE.CylinderGeometry(1.75, 1.35, 1.7, 96, 1, true);
+    const c = new THREE.CylinderGeometry(1.75, 1.35, 1.7, 72, 1, true);
     const p = c.attributes.position;
     for (let i = 0; i < p.count; i++) {
       const x = p.getX(i);
@@ -402,7 +402,7 @@ const BASE_FOODS: FoodDef[] = [
     build: () => {
       const g = memo('g.rice', () =>
         bumpify(
-          bumpify(denseRoundedBox(6, 3, 4.4, 0.8, 0.16), 0.07, 2.4, 0.05, 1),
+          bumpify(denseRoundedBox(6, 3, 4.4, 0.8, 0.24), 0.07, 2.4, 0.05, 1),
           0.045,
           6.5,
           0.03,
@@ -465,7 +465,7 @@ const BASE_FOODS: FoodDef[] = [
     ],
     build: () => {
       const g = memo('g.karaage', () => {
-        const b = bumpify(new THREE.IcosahedronGeometry(1.5, 4), 0.26, 1.5, 0.06, 3);
+        const b = bumpify(new THREE.IcosahedronGeometry(1.5, 3), 0.26, 1.5, 0.06, 3);
         b.scale(1.15, 0.85, 1);
         return b;
       });
@@ -622,7 +622,7 @@ const BASE_FOODS: FoodDef[] = [
     shapes: () => [{ kind: 'sphere', r: 1.15 }],
     build: () => {
       const g = memo('g.meatball', () =>
-        bumpify(new THREE.SphereGeometry(1.15, 32, 24), 0.06, 3, 0.02, 6),
+        bumpify(new THREE.SphereGeometry(1.15, 24, 16), 0.06, 3, 0.02, 6),
       );
       return group(
         mesh(
@@ -877,7 +877,7 @@ const BASE_FOODS: FoodDef[] = [
     shapes: () => [{ kind: 'sphere', r: 0.72 }],
     build: () => {
       const g = memo('g.ume', () => {
-        const s = bumpify(new THREE.SphereGeometry(0.8, 32, 24), 0.045, 5, 0.01, 7);
+        const s = bumpify(new THREE.SphereGeometry(0.8, 24, 16), 0.045, 5, 0.01, 7);
         s.scale(1, 0.85, 1);
         return s;
       });

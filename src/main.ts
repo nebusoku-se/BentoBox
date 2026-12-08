@@ -2,7 +2,7 @@ import './style.css';
 import { Game } from './game';
 import { BOXES } from './boxes';
 import { FOODS, type FoodDef } from './foods';
-import { makeThumbs } from './thumbs';
+import { ATLAS_COLS, makeThumbs } from './thumbs';
 import {
   BOOK,
   bookKey,
@@ -191,7 +191,6 @@ function toTitle(): void {
 
 // ---------- 詰める画面 ----------
 
-const thumbs = makeThumbs(FOODS);
 const tray = $('tray');
 const foodBtns = new Map<string, HTMLButtonElement>();
 
@@ -243,7 +242,7 @@ function setTab(cat: Food['category']): void {
 for (const def of FOODS) {
   const b = document.createElement('button');
   b.className = 'food-btn';
-  b.innerHTML = `<img alt="" src="${thumbs.get(def.id)}"><span>${def.short ?? def.name}</span>`;
+  b.innerHTML = `<i class="cup"><i class="thumb"></i></i><span>${def.short ?? def.name}</span>`;
   b.addEventListener('click', () => {
     sfx.initAudio();
     selectFood(game.selected === def ? null : def);
@@ -253,6 +252,46 @@ for (const def of FOODS) {
 }
 
 setTab(currentTab);
+
+// アイコン：公開前に作った 1 枚の画像（public/thumbs.webp）から切り出す。
+// 画像に無い食材（追加したばかり等）だけ、その場で 3D から描く。
+async function loadThumbs(): Promise<void> {
+  let ids: string[] = [];
+  let ver = '';
+  try {
+    const res = await fetch('thumbs.json', { cache: 'no-cache' });
+    if (res.ok) ({ ids, ver } = (await res.json()) as { ids: string[]; ver: string });
+  } catch {
+    // 取れなければ全部その場で描く
+  }
+  const rows = Math.ceil(ids.length / ATLAS_COLS);
+  const missing: FoodDef[] = [];
+  for (const def of FOODS) {
+    const el = foodBtns.get(def.id)!.querySelector<HTMLElement>('.thumb')!;
+    const i = ids.indexOf(def.id);
+    if (i < 0) {
+      missing.push(def);
+      continue;
+    }
+    const col = i % ATLAS_COLS;
+    const row = Math.floor(i / ATLAS_COLS);
+    el.style.backgroundImage = `url(thumbs.webp?v=${ver})`;
+    el.style.backgroundSize = `${ATLAS_COLS * 100}% ${rows * 100}%`;
+    el.style.backgroundPosition = `${(col / (ATLAS_COLS - 1)) * 100}% ${rows > 1 ? (row / (rows - 1)) * 100 : 0}%`;
+  }
+  if (missing.length) {
+    // 最初の画面を先に出してから描く
+    setTimeout(() => {
+      const made = makeThumbs(missing);
+      for (const def of missing) {
+        const el = foodBtns.get(def.id)!.querySelector<HTMLElement>('.thumb')!;
+        el.style.backgroundImage = `url(${made.get(def.id)})`;
+        el.style.backgroundSize = '100% 100%';
+      }
+    }, 50);
+  }
+}
+void loadThumbs();
 
 function setHint(msg: string): void {
   $('hint').textContent = msg;
