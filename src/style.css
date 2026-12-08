@@ -1315,3 +1315,7 @@ body {
   height: 100%;
   background-repeat: no-repeat;
 }
+
+#hint.cam {
+  color: var(--shu);
+}

@@ -166,9 +166,9 @@ function setPush(on: boolean): void {
   pushBtn.classList.toggle('on', on);
   if (on) {
     sfx.select();
-    setHint('押したいところを長押しで、ぎゅっと詰める');
+    setHint('食材を長押しでぎゅっ。押したまま動かせる');
   } else if (game.mode === 'play' && !game.selected) {
-    setHint('スワイプでカメラを傾けられます');
+    setHint('箱の外をなぞると視点が回る');
   }
 }
 
@@ -252,9 +252,17 @@ async function loadThumbs(): Promise<void> {
 }
 void loadThumbs();
 
+let hintText = '';
 function setHint(msg: string): void {
+  hintText = msg;
   $('hint').textContent = msg;
 }
+
+// 視点を回している間だけ表示を変える
+game.onCamDrag = (active) => {
+  $('hint').textContent = active ? '視点を回転中' : hintText;
+  $('hint').classList.toggle('cam', active);
+};
 
 function selectFood(def: FoodDef | null): void {
   game.select(def);
@@ -262,9 +270,9 @@ function selectFood(def: FoodDef | null): void {
   for (const [id, b] of foodBtns) b.classList.toggle('on', id === def?.id);
   if (def) {
     sfx.select();
-    setHint(`${def.name}：タップで置く・なぞって位置調整`);
+    setHint(`${def.name}：タップで置く／箱の外をなぞると視点が回る`);
   } else if (game.mode === 'play' && !game.pushMode) {
-    setHint('スワイプでカメラを傾けられます');
+    setHint('箱の外をなぞると視点が回る');
   }
   updateHud();
 }

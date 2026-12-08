@@ -30,6 +30,11 @@ interface Cam {
   dist: number;
 }
 
+/** 対応端末で軽く震わせる */
+function buzz(ms: number): void {
+  navigator.vibrate?.(ms);
+}
+
 const TITLE_PITCH = 0.62;
 const SHOT = { yaw: 0.42, pitch: 0.86 };
 
@@ -49,6 +54,8 @@ export class Game {
   onLid: ((floating: boolean) => void) | null = null;
   /** 記念写真を撮る直前（録画を止めるため） */
   onBeforeCapture: (() => void) | null = null;
+  /** 視点を回すドラッグが始まった／終わった */
+  onCamDrag: ((active: boolean) => void) | null = null;
   private lidAnim: LidAnim | null = null;
   /** ここで指を離すと置くのをやめる領域（画面座標） */
   cancelRect: (() => DOMRect | null) | null = null;
@@ -71,6 +78,9 @@ export class Game {
   /** 押し込み中の食材と、指の位置（水平面上） */
   private pressed: Placed | null = null;
   private pressTo: { x: number; z: number } | null = null;
+  /** 押したまま動かした距離（一定ごとに「むにっ」と鳴らす） */
+  private pressTravel = 0;
+  private pressLast: { x: number; z: number } | null = null;
   /** この時刻まではまわりの食材が飛ばないよう速さを抑える */
   private calmUntil = 0;
   private pusher: THREE.Mesh;
@@ -87,6 +97,8 @@ export class Game {
   });
   private foodMat = new CANNON.Material('food');
   private boxMat = new CANNON.Material('box');
+  /** ぎゅっで押している食材だけ滑りやすくする（強く押しつけても横に動かせるように） */
+  private slipMat = new CANNON.Material('slip');
   private cam: Cam = { yaw: 0, pitch: TITLE_PITCH, dist: 60 };
   private camGoal: Cam = { yaw: 0, pitch: TITLE_PITCH, dist: 60 };
   private time = 0;
@@ -114,6 +126,12 @@ export class Game {
     this.world.addContactMaterial(
       new CANNON.ContactMaterial(this.foodMat, this.boxMat, { friction: 0.45, restitution: 0.12 }),
     );
+    for (const m of [this.foodMat, this.boxMat]) {
+      this.world.addContactMaterial(
+        new CANNON.ContactMaterial(this.slipMat, m, { friction: 0.04, restitution: 0 }),
+      );
+    }
+    this.world.addEventListener('preStep', () => this.drivePress());
     const ground = new CANNON.Body({ mass: 0, material: this.boxMat });
     ground.addShape(new CANNON.Plane());
     ground.quaternion.setFromEuler(-Math.PI / 2, 0, 0);
@@ -261,9 +279,7 @@ export class Game {
   setPushMode(on: boolean): void {
     if (on) this.select(null);
     this.pushMode = on;
-    this.pressed = null;
-    this.pressTo = null;
-    this.pusher.visible = false;
+    this.endPress();
   }
 
   select(def: FoodDef | null): void {
@@ -488,16 +504,15 @@ export class Game {
       if (this.mode !== 'play' || this.drag) return;
       c.setPointerCapture(e.pointerId);
       if (e.button === 2) return;
-      this.drag = {
-        id: e.pointerId,
-        x: e.clientX,
-        y: e.clientY,
-        kind: this.selected ? 'place' : this.pushMode ? 'push' : 'cam',
-      };
-      if (this.pushMode) this.startPress(e);
+      // 箱の外（フチから少し離れた所）を触ったら、食材を持っていても視点を回す
+      let kind: 'place' | 'push' | 'cam' = 'cam';
+      if (this.selected) kind = this.inCameraZone(e) ? 'cam' : 'place';
+      else if (this.pushMode) kind = this.startPress(e) ? 'push' : 'cam';
+      this.drag = { id: e.pointerId, x: e.clientX, y: e.clientY, kind };
       this.overCancel = false;
       this.dragMoved = false;
-      if (this.selected) this.pointerToGhost(e);
+      if (kind === 'cam') this.onCamDrag?.(true);
+      if (kind === 'place') this.pointerToGhost(e);
     });
     c.addEventListener('pointermove', (e) => {
       if (this.mode !== 'play') return;
@@ -534,13 +549,14 @@ export class Game {
           if (this.dragMoved) this.onPlaceDrag?.(this.overCancel ? 'cancel' : 'drag');
         }
       } else if (!this.drag && e.pointerType === 'mouse' && this.selected) {
-        this.pointerToGhost(e);
+        if (!this.inCameraZone(e)) this.pointerToGhost(e);
       }
     });
     const end = (e: PointerEvent) => {
       if (!this.drag || this.drag.id !== e.pointerId) return;
       const kind = this.drag.kind;
       this.drag = null;
+      if (kind === 'cam') this.onCamDrag?.(false);
       if (kind === 'push') this.endPress();
       if (kind === 'place') {
         if (this.overCancel || e.type !== 'pointerup') {
@@ -598,14 +614,26 @@ export class Game {
   // 指の下の食材を1つだけつかみ、縮めながら指の方へゆっくり沈める。
   // 離すとじわっと元の大きさに戻り、隙間にはまる。
 
-  private startPress(e: PointerEvent): void {
-    if (!this.pointerHit(e)) return;
+  private startPress(e: PointerEvent): boolean {
+    if (!this.pointerHit(e)) return false;
     const body = this.rayResult.body;
     const p = this.placed.find((q) => q.body === body);
-    if (!p) return;
+    if (!p) return false;
     this.pressed = p;
+    p.body.material = this.slipMat;
     this.pressTo = { x: p.body.position.x, z: p.body.position.z };
+    this.pressTravel = 0;
+    this.pressLast = { ...this.pressTo };
     sfx.squish();
+    buzz(15);
+    return true;
+  }
+
+  /** 指の先が箱の外（フチから少し離れた所）か */
+  private inCameraZone(e: PointerEvent): boolean {
+    const h = this.pointerHit(e);
+    if (!h) return true;
+    return !this.bento.contains(h.x, h.z, this.bento.def.wall + 1.2);
   }
 
   private movePress(e: PointerEvent): void {
@@ -618,6 +646,7 @@ export class Game {
 
   private endPress(): void {
     if (this.pressed) {
+      this.pressed.body.material = this.foodMat;
       this.calmUntil = this.time + 0.9;
       sfx.squish();
     }
@@ -626,24 +655,55 @@ export class Game {
     this.pusher.visible = false;
   }
 
+  /**
+   * 押している食材を指の方へ動かし、下へ押しつける。
+   * 物理の細かい 1 ステップごとに呼ぶ（1 コマに 1 回だと、残りのステップで摩擦に止められる）
+   */
+  private drivePress(): void {
+    const p = this.pressed;
+    if (!p || !this.pressTo || this.mode !== 'play') return;
+    const b = p.body;
+    // 指が箱の外へ出ても、引っぱるのは箱の内側まで（壁を突き抜けないように）
+    let tx = this.pressTo.x;
+    let tz = this.pressTo.z;
+    for (let i = 0; i < 12 && !this.bento.contains(tx, tz, -1); i++) {
+      tx *= 0.9;
+      tz *= 0.9;
+    }
+    const MAX = 10;
+    let vx = (tx - b.position.x) * 9;
+    let vz = (tz - b.position.z) * 9;
+    const l = Math.hypot(vx, vz);
+    if (l > MAX) {
+      vx *= MAX / l;
+      vz *= MAX / l;
+    }
+    b.velocity.x += (vx - b.velocity.x) * 0.5;
+    b.velocity.z += (vz - b.velocity.z) * 0.5;
+    // 下への押しつけは「力」で（速度を上書きすると床を突き抜ける）
+    b.applyForce(new CANNON.Vec3(0, -b.mass * 220, 0), b.position);
+    b.angularVelocity.scale(0.9, b.angularVelocity);
+  }
+
   private applyPush(dt: number): void {
     const p = this.pressed;
     if (p && this.pressTo) {
       const b = p.body;
       b.wakeUp();
-      p.scale = Math.max(0.72, p.scale - dt * 1.6);
-      // 指の方へ水平に寄せる（速さに上限）
-      let vx = (this.pressTo.x - b.position.x) * 5;
-      let vz = (this.pressTo.z - b.position.z) * 5;
-      const l = Math.hypot(vx, vz);
-      if (l > 5) {
-        vx *= 5 / l;
-        vz *= 5 / l;
+      p.scale = Math.max(0.7, p.scale - dt * 1.8);
+      // 動かした距離に応じて「むにっ」と鳴らし、少し震わせる
+      if (this.pressLast) {
+        this.pressTravel += Math.hypot(
+          b.position.x - this.pressLast.x,
+          b.position.z - this.pressLast.z,
+        );
       }
-      b.velocity.x += (vx - b.velocity.x) * 0.3;
-      b.velocity.z += (vz - b.velocity.z) * 0.3;
-      b.velocity.y = Math.min(b.velocity.y, -4);
-      b.angularVelocity.scale(0.85, b.angularVelocity);
+      this.pressLast = { x: b.position.x, z: b.position.z };
+      if (this.pressTravel > 1.3) {
+        this.pressTravel = 0;
+        sfx.squish();
+        buzz(8);
+      }
       const top = new THREE.Box3().setFromObject(p.obj).max.y;
       const pulse = 1 + Math.sin(this.time * 16) * 0.08;
       this.pusher.position.set(b.position.x, top + 0.1, b.position.z);
@@ -784,8 +844,14 @@ export class Game {
       }
       if (p.scale < 1 || p.obj.scale.x !== 1) {
         // 押されている間は少し平たく
-        const flat = p === this.pressed ? 0.9 : 1;
-        p.obj.scale.set(p.scale, p.scale * flat, p.scale);
+        let flat = 1;
+        let wide = 1;
+        if (p === this.pressed) {
+          const w = Math.sin(this.time * 18) * 0.035;
+          flat = 0.84 + w;
+          wide = 1.06 - w * 0.5;
+        }
+        p.obj.scale.set(p.scale * wide, p.scale * flat, p.scale * wide);
       }
       if (
         this.physicsOn &&
@@ -835,6 +901,12 @@ export class Game {
     this.cam.yaw += (this.camGoal.yaw - this.cam.yaw) * k;
     this.cam.pitch += (this.camGoal.pitch - this.cam.pitch) * k;
     this.cam.dist += (this.camGoal.dist - this.cam.dist) * k;
+    // 霧はカメラから一定以上離れた所だけ（タイトルでカメラが遠いと箱まで霞んでいた）
+    const fog = this.stage.scene.fog;
+    if (fog instanceof THREE.Fog) {
+      fog.near = this.cam.dist + 30;
+      fog.far = this.cam.dist + 140;
+    }
 
     const w = this.canvas.clientWidth || window.innerWidth;
     const h = this.canvas.clientHeight || window.innerHeight;
