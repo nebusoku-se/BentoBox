@@ -1,5 +1,6 @@
 import type { ScoreResult } from './scoring';
-import { FONT } from './fontwait';
+import { FONT, FONT_DISPLAY } from './fontwait';
+import { seigaihaCanvas } from './textures';
 
 export const GAME_TITLE = 'ぽこぽこ弁当';
 export const HASHTAG = '#ぽこぽこ弁当';
@@ -15,10 +16,11 @@ function fitText(
   maxW: number,
   size: number,
   weight = 800,
+  family = FONT,
 ) {
   let s = size;
   do {
-    ctx.font = `${weight} ${s}px ${FONT}`;
+    ctx.font = `${weight} ${s}px ${family}`;
     s -= 2;
   } while (ctx.measureText(text).width > maxW && s > 20);
 }
@@ -54,30 +56,30 @@ export function buildCard(
   c.height = H;
   const ctx = c.getContext('2d')!;
 
-  // 背景：チェック柄
-  ctx.fillStyle = '#fbf1e4';
+  // 背景：藍の青海波（お弁当包み）
+  ctx.fillStyle = ctx.createPattern(
+    seigaihaCanvas('#27457a', 'rgba(255,255,255,0.22)', 40, 320),
+    'repeat',
+  )!;
   ctx.fillRect(0, 0, W, H);
-  ctx.fillStyle = 'rgba(232,180,140,0.18)';
-  for (let x = 0; x < W; x += 120) ctx.fillRect(x, 0, 60, H);
-  for (let y = 0; y < H; y += 120) ctx.fillRect(0, y, W, 60);
 
-  // 台紙
+  // 台紙（和紙）
   ctx.save();
-  ctx.shadowColor = 'rgba(120,80,50,0.18)';
-  ctx.shadowBlur = 30;
-  ctx.shadowOffsetY = 8;
-  ctx.fillStyle = '#fffaf4';
-  rr(ctx, 28, 28, W - 56, H - 56, 44);
+  ctx.fillStyle = '#182e55';
+  rr(ctx, 28, 36, W - 56, H - 56, 22);
+  ctx.fill();
+  ctx.fillStyle = '#fbf8f1';
+  rr(ctx, 28, 28, W - 56, H - 56, 22);
   ctx.fill();
   ctx.restore();
 
   // ヘッダー
   ctx.textBaseline = 'alphabetic';
-  ctx.fillStyle = '#e0784a';
-  ctx.font = `800 46px ${FONT}`;
+  ctx.fillStyle = '#d9482b';
+  ctx.font = `400 44px ${FONT_DISPLAY}`;
   ctx.textAlign = 'left';
   ctx.fillText(GAME_TITLE, 70, 104);
-  ctx.fillStyle = '#b09582';
+  ctx.fillStyle = '#66708a';
   ctx.font = `700 28px ${FONT}`;
   ctx.textAlign = 'right';
   ctx.fillText(boxName, W - 70, 100);
@@ -153,14 +155,14 @@ export function buildCard(
   ctx.textAlign = 'center';
   ctx.fillText('総合評価', 0, -lh / 2 + 39);
   ctx.fillStyle = '#e5533d';
-  ctx.font = `800 118px ${FONT}`;
+  ctx.font = `400 112px ${FONT_DISPLAY}`;
   const num = String(r.total);
   const nw = ctx.measureText(num).width;
   ctx.font = `800 44px ${FONT}`;
   const uw = ctx.measureText('点').width;
   const sx = -(nw + uw + 6) / 2;
   ctx.textAlign = 'left';
-  ctx.font = `800 118px ${FONT}`;
+  ctx.font = `400 112px ${FONT_DISPLAY}`;
   ctx.fillText(num, sx, 62);
   ctx.font = `800 44px ${FONT}`;
   ctx.fillText('点', sx + nw + 6, 60);
@@ -173,13 +175,13 @@ export function buildCard(
   // 通り名
   let y = py + ph + 92;
   ctx.textAlign = 'center';
-  ctx.fillStyle = '#5a3e2b';
-  fitText(ctx, `『${r.title}』`, W - 140, 64);
+  ctx.fillStyle = '#23304a';
+  fitText(ctx, `『${r.title}』`, W - 140, 62, 400, FONT_DISPLAY);
   ctx.fillText(`『${r.title}』`, W / 2, y);
 
   // 講評
   y += 58;
-  ctx.fillStyle = '#8a6f5a';
+  ctx.fillStyle = '#4f5a73';
   ctx.font = `700 32px ${FONT}`;
   for (const line of wrap(ctx, r.comment, W - 180).slice(0, 2)) {
     ctx.fillText(line, W / 2, y);
@@ -196,16 +198,16 @@ export function buildCard(
   y = Math.max(y + 14, H - 64 - rows.length * 62 - 50);
   for (const [label, v, col] of rows) {
     ctx.textAlign = 'left';
-    ctx.fillStyle = '#6b5444';
+    ctx.fillStyle = '#23304a';
     ctx.font = `800 30px ${FONT}`;
     ctx.fillText(label, 110, y + 24);
-    ctx.fillStyle = '#f1e4d6';
+    ctx.fillStyle = '#e3e8f1';
     rr(ctx, 290, y, 560, 30, 15);
     ctx.fill();
     ctx.fillStyle = col;
     rr(ctx, 290, y, Math.max(30, (560 * v * bars) / 25), 30, 15);
     ctx.fill();
-    ctx.fillStyle = '#6b5444';
+    ctx.fillStyle = '#23304a';
     ctx.textAlign = 'right';
     ctx.font = `800 30px ${FONT}`;
     ctx.fillText(`${Math.round(v * bars)}/25`, W - 100, y + 26);
@@ -213,7 +215,7 @@ export function buildCard(
   }
 
   ctx.textAlign = 'center';
-  ctx.fillStyle = '#c9a68a';
+  ctx.fillStyle = '#8a93a8';
   ctx.font = `700 26px ${FONT}`;
   ctx.fillText(HASHTAG, W / 2, H - 62);
   return c;

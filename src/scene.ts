@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { ginghamTexture, woodTexture } from './textures';
+import { furoshikiTexture, woodTexture } from './textures';
 
 export interface Stage {
   renderer: THREE.WebGLRenderer;
@@ -77,11 +77,11 @@ export function createStage(canvas: HTMLCanvasElement): Stage {
     bevelSegments: 2,
   });
   matGeo.rotateX(-Math.PI / 2);
-  const check = ginghamTexture();
-  check.repeat.set(1 / 4.4, 1 / 4.4);
+  const check = furoshikiTexture();
+  check.repeat.set(1 / 8, 1 / 8);
   const mat = new THREE.Mesh(
     matGeo,
-    new THREE.MeshStandardMaterial({ map: check, roughness: 0.92, metalness: 0 }),
+    new THREE.MeshStandardMaterial({ map: check, roughness: 0.85, metalness: 0 }),
   );
   mat.position.y = -0.11;
   mat.rotation.y = 0.12;

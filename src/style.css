@@ -957,3 +957,348 @@ button:focus:not(:focus-visible) {
 #hud-sound.muted .wave {
   display: none;
 }
+
+/* ======================================================================
+   テーマ：藍と朱のお弁当包み
+   ====================================================================== */
+
+:root {
+  --ai: #27457a;
+  --ai-dark: #182e55;
+  --ai-soft: #dfe6f2;
+  --shu: #d9482b;
+  --shu-dark: #a5321a;
+  --kinari: #f7f0e1;
+  --washi: #fbf8f1;
+  --ink: #23304a;
+  --sub: #66708a;
+  --accent: var(--shu);
+  --accent-dark: var(--shu-dark);
+  --display: 'Dela Gothic One', 'M PLUS Rounded 1c', 'Meiryo', sans-serif;
+}
+
+html,
+body {
+  background: #ece3d3;
+}
+
+/* タイトル */
+.logo h1 {
+  font-family: var(--display);
+  font-weight: 400;
+  color: var(--shu);
+  letter-spacing: 0.02em;
+  text-shadow:
+    0 3px 0 #fff,
+    0 -3px 0 #fff,
+    3px 0 0 #fff,
+    -3px 0 0 #fff,
+    2px 2px 0 #fff,
+    -2px -2px 0 #fff,
+    2px -2px 0 #fff,
+    -2px 2px 0 #fff,
+    0 7px 0 var(--ai);
+}
+
+.logo p {
+  color: var(--ai);
+}
+
+.title-panel {
+  background: var(--washi);
+  border: 3px solid var(--ai);
+  border-radius: 16px;
+  box-shadow: 0 6px 0 var(--ai-dark);
+}
+
+.round-btn {
+  border-radius: 12px;
+  background: var(--ai);
+  color: #fff;
+  box-shadow: 0 3px 0 var(--ai-dark);
+}
+
+.main-btn {
+  font-family: var(--display);
+  font-weight: 400;
+  background: var(--ai);
+  border-radius: 12px;
+  box-shadow: 0 5px 0 var(--ai-dark);
+  letter-spacing: 0.05em;
+}
+
+.main-btn:active {
+  box-shadow: 0 2px 0 var(--ai-dark);
+}
+
+.sub-btn {
+  border-radius: 10px;
+  border: 2px solid var(--ai);
+  color: var(--ai);
+  box-shadow: 0 3px 0 var(--ai);
+}
+
+.sub-btn:active {
+  box-shadow: 0 1px 0 var(--ai);
+}
+
+.mode-select {
+  background: var(--ai-soft);
+  border-radius: 12px;
+}
+
+.mode-btn {
+  border-radius: 9px;
+}
+
+.mode-btn.on {
+  background: var(--ai);
+  color: #fff;
+  box-shadow: none;
+}
+
+#theme-preview {
+  color: var(--shu);
+}
+
+#box-dots i.on {
+  background: var(--shu);
+}
+
+/* 上：藍ののれん */
+.topbar {
+  top: var(--safe-top);
+  left: 0;
+  right: 0;
+  max-width: none;
+  border-radius: 0 0 18px 18px;
+  background-color: var(--ai);
+  background-image: var(--seigaiha);
+  background-size: 96px;
+  box-shadow: 0 4px 0 var(--ai-dark);
+  height: 70px;
+  padding: 0 10px;
+  backdrop-filter: none;
+}
+
+.icon-btn {
+  color: #fff;
+}
+
+.icon-btn.confirm {
+  color: #ffd2c6;
+}
+
+#count {
+  color: #dfe6f2;
+}
+
+#dots i {
+  border-color: rgba(255, 255, 255, 0.55);
+}
+
+/* 完成：朱の判子 */
+.finish-btn {
+  font-family: var(--display);
+  font-weight: 400;
+  background: var(--shu);
+  border-radius: 10px;
+  padding: 8px 18px;
+  transform: rotate(-3deg);
+  box-shadow:
+    inset 0 0 0 3px var(--shu),
+    inset 0 0 0 5px rgba(255, 255, 255, 0.85),
+    0 3px 0 var(--shu-dark);
+}
+
+.finish-btn:active {
+  transform: rotate(-3deg) translateY(2px);
+  box-shadow:
+    inset 0 0 0 3px var(--shu),
+    inset 0 0 0 5px rgba(255, 255, 255, 0.85),
+    0 1px 0 var(--shu-dark);
+}
+
+#hint {
+  top: calc(var(--safe-top) + 80px);
+  color: var(--ink);
+}
+
+#theme-banner {
+  top: calc(var(--safe-top) + 78px);
+  background: var(--washi);
+  border: 2px solid var(--shu);
+  border-radius: 10px;
+}
+
+#theme-banner b {
+  background: var(--shu);
+}
+
+#theme-banner:not(.hidden) ~ #hint {
+  top: calc(var(--safe-top) + 134px);
+}
+
+#combo {
+  font-family: var(--display);
+  font-weight: 400;
+  color: var(--shu);
+  text-shadow:
+    0 2px 0 #fff,
+    0 -2px 0 #fff,
+    2px 0 0 #fff,
+    -2px 0 0 #fff,
+    0 5px 0 var(--ai);
+}
+
+/* 下：まな板 */
+.bottombar {
+  left: 0;
+  right: 0;
+  bottom: 0;
+  max-width: none;
+  border-radius: 22px 22px 0 0;
+  padding: 0 8px var(--safe-bottom);
+  height: calc(150px + var(--safe-bottom));
+  background-color: #e4bf88;
+  background-image:
+    repeating-linear-gradient(
+      178deg,
+      rgba(150, 100, 50, 0) 0 9px,
+      rgba(150, 100, 50, 0.1) 9px 11px,
+      rgba(150, 100, 50, 0) 11px 23px
+    ),
+    linear-gradient(180deg, #ecca97, #ddb37a);
+  border-top: 4px solid #c8955a;
+  box-shadow: 0 -4px 14px rgba(60, 40, 20, 0.18);
+  backdrop-filter: none;
+}
+
+.tab {
+  color: #7a5530;
+  border-radius: 8px;
+}
+
+.tab.on {
+  background: var(--washi);
+  color: var(--shu);
+  box-shadow: 0 2px 0 #b9874c;
+}
+
+/* 紙のおかずカップ */
+#tray .food-btn {
+  width: 74px;
+  height: 92px;
+  background: none;
+  box-shadow: none;
+  border-radius: 0;
+  padding: 0;
+  justify-content: flex-start;
+}
+
+#tray .food-btn img {
+  width: 66px;
+  height: 66px;
+  border-radius: 50%;
+  padding: 6px;
+  background:
+    radial-gradient(circle, #fffdf8 0 56%, transparent 57%),
+    repeating-conic-gradient(#ffffff 0 7.5deg, #ece5d8 7.5deg 15deg);
+  box-shadow: 0 3px 0 rgba(120, 80, 40, 0.35);
+}
+
+#tray .food-btn span {
+  margin-top: 4px;
+  color: #5a3c1e;
+  background: rgba(255, 250, 240, 0.8);
+  border-radius: 6px;
+  padding: 0 5px;
+}
+
+#tray .food-btn.on {
+  background: none;
+  box-shadow: none;
+  transform: translateY(-4px);
+}
+
+#tray .food-btn.on img {
+  box-shadow:
+    0 0 0 3px var(--shu),
+    0 4px 0 rgba(120, 80, 40, 0.35);
+}
+
+.tool-btn {
+  background: var(--washi);
+  color: var(--ai);
+  border-radius: 12px;
+  box-shadow: 0 3px 0 #b9874c;
+}
+
+.tool-btn.on {
+  background: var(--ai);
+  color: #fff;
+}
+
+#cancel-zone {
+  border-radius: 22px 22px 0 0;
+}
+
+/* ぎゅっ：藍の丸ボタン */
+.push-fab {
+  background: var(--ai);
+  color: #fff;
+  box-shadow:
+    0 4px 0 var(--ai-dark),
+    0 6px 16px rgba(30, 40, 70, 0.25);
+  bottom: calc(var(--safe-bottom) + 166px);
+}
+
+.push-fab.on {
+  background: var(--shu);
+  box-shadow:
+    0 4px 0 var(--shu-dark),
+    0 0 0 5px rgba(217, 72, 43, 0.3);
+}
+
+/* 結果 */
+#result {
+  background: rgba(24, 46, 85, 0.55);
+}
+
+#tips {
+  background: var(--washi);
+  border: 2px solid var(--ai);
+  border-radius: 12px;
+}
+
+#tips li b {
+  background: var(--ai);
+}
+
+/* 図鑑 */
+.book-inner {
+  background: var(--washi);
+  border: 3px solid var(--ai);
+  border-radius: 16px;
+}
+
+.book-head h2 {
+  font-family: var(--display);
+  font-weight: 400;
+  color: var(--ai);
+}
+
+#book-list li {
+  background: var(--ai-soft);
+  color: #8a93a8;
+  border-radius: 10px;
+}
+
+#book-list li.got small {
+  color: var(--shu);
+}
+
+#toast {
+  background: rgba(24, 46, 85, 0.92);
+  border-radius: 10px;
+}
