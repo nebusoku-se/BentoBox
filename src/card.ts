@@ -23,12 +23,13 @@ function fitText(
   size: number,
   weight = 800,
   family = FONT,
+  minSize = 20,
 ) {
   let s = size;
   do {
     ctx.font = `${weight} ${s}px ${family}`;
     s -= 2;
-  } while (ctx.measureText(text).width > maxW && s > 20);
+  } while (ctx.measureText(text).width > maxW && s >= minSize);
 }
 
 function wrap(ctx: CanvasRenderingContext2D, text: string, maxW: number): string[] {
@@ -124,7 +125,7 @@ export function buildCard(
     ctx.textAlign = 'center';
     ctx.font = `800 22px ${FONT}`;
     ctx.fillText(`${theme.date}のお題`, 0, -40);
-    fitText(ctx, theme.name, 128, 26);
+    fitText(ctx, theme.name, 128, 26, 800, FONT, 12);
     ctx.fillText(theme.name, 0, -6);
     ctx.font = `800 46px ${FONT}`;
     ctx.fillText(theme.cleared ? 'クリア' : 'おしい', 0, 50);

@@ -31,11 +31,21 @@ npm run dev
 | ファイル | 役割 |
 | --- | --- |
 | `src/config.ts` | 調整値（上限数・重力・はみ出し判定など） |
-| `src/foods.ts` | 食材 15 種の見た目・物理形状・栄養/色データ |
-| `src/boxes.ts` | 弁当箱 4 種の見た目と物理（壁・床・仕切り） |
-| `src/game.ts` | 配置・物理・カメラ・撮影・採点用サンプリング |
-| `src/scoring.ts` | 4 項目の採点、コンボ、通り名と講評 |
+| `src/foods/` | 食材 32 種。`kit.ts`（型と共通の道具）、`body.ts`（物理）、`staple.ts` / `okazu.ts` / `side.ts` / `extra.ts`（カテゴリごとの定義）、`index.ts`（一覧） |
+| `src/boxes.ts` | 弁当箱 4 種の見た目と物理（壁・床・仕切り・フタ） |
+| `src/game.ts` | 配置・着地予測・ぎゅっ・カメラ・撮影 |
+| `src/measure.ts` | 採点のための計測（はみ出し・こぼれ・詰まり具合） |
+| `src/lid.ts` | 完成時のフタの動き |
+| `src/scoring.ts` | 4 項目の採点、コンボ、通り名、講評、図鑑の一覧 |
+| `src/themes.ts` | 今日のお題 |
 | `src/card.ts` | シェア用カード（1080×1440） |
 | `src/audio.ts` | 効果音の合成 |
-| `src/main.ts` | 画面遷移と UI |
+| `src/main.ts` | 画面遷移と UI のつなぎ込み |
+| `src/ui/` | 結果カードの演出・録画・保存とシェア・図鑑・DOM の小道具 |
+| `src/thumbs.ts` | トレイのアイコン（スプライト読み込みと、無い分のその場描画） |
 | `src/dev.ts` | 開発用スイッチ（本番ビルドには含まれない） |
+
+## 画像アセットの作り直し
+
+`public/thumbs.webp`（トレイのアイコン）と `public/ogp.png` は、開発サーバーの `window.dev.atlas()` / `window.dev.ogp()` で作る。
+食材を追加・変更したらアイコンを作り直す（作り直さなくても、足りない分は起動時にその場で描かれる）。

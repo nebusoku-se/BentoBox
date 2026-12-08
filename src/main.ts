@@ -3,23 +3,20 @@ import { Game } from './game';
 import { BOXES } from './boxes';
 import { FOODS, type FoodDef } from './foods';
 import { ATLAS_COLS, makeThumbs } from './thumbs';
-import {
-  BOOK,
-  bookKey,
-  colorShares,
-  COLORS,
-  findCombos,
-  scoreBento,
-  type ScoreResult,
-} from './scoring';
+import { bookKey, colorShares, COLORS, findCombos, scoreBento, type ScoreResult } from './scoring';
 import { todayLabel, todaysTheme, type Theme } from './themes';
 import type { FoodDef as Food } from './foods';
-import { buildCard, HASHTAG } from './card';
+import { HASHTAG } from './card';
 import { waitFonts } from './fontwait';
 import * as sfx from './audio';
 import { persist, save } from './store';
 import { CONFIG } from './config';
 import { seigaihaCanvas } from './textures';
+import { $, replayClass, toast } from './ui/dom';
+import { downloadBlob, shareFile } from './ui/share';
+import { CanvasRecorder } from './ui/recorder';
+import { initBook, refreshBookLabel } from './ui/book';
+import { showCardAnimated } from './ui/cardAnim';
 
 void import('./fonts');
 
@@ -29,21 +26,10 @@ document.documentElement.style.setProperty(
   `url(${seigaihaCanvas('#27457a', 'rgba(255,255,255,0.16)', 32, 256).toDataURL()})`,
 );
 
-const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
-
 const canvas = $<HTMLCanvasElement>('c');
 const game = new Game(canvas);
 
 // ---------- 共通 ----------
-
-let toastTimer = 0;
-function toast(msg: string, ms = 1600): void {
-  const t = $('toast');
-  t.textContent = msg;
-  t.classList.add('show');
-  clearTimeout(toastTimer);
-  toastTimer = window.setTimeout(() => t.classList.remove('show'), ms);
-}
 
 sfx.setSound(save.sound);
 document.addEventListener('pointerdown', () => sfx.initAudio(), { capture: true });
@@ -88,14 +74,16 @@ function soundLabel(): void {
   $('sound').textContent = save.sound ? '音：ON' : '音：OFF';
   $('hud-sound').classList.toggle('muted', !save.sound);
 }
-$('hud-sound').addEventListener('click', () => {
+function toggleSound(): void {
   save.sound = !save.sound;
   persist();
   sfx.initAudio();
   sfx.setSound(save.sound);
   soundLabel();
   sfx.click();
-});
+}
+$('hud-sound').addEventListener('click', toggleSound);
+$('sound').addEventListener('click', toggleSound);
 
 $('prev-box').addEventListener('click', () => {
   game.setBox(game.boxIndex - 1);
@@ -111,38 +99,9 @@ $('next-box').addEventListener('click', () => {
   showBox();
   updateInsets();
 });
-$('sound').addEventListener('click', () => {
-  save.sound = !save.sound;
-  persist();
-  sfx.initAudio();
-  sfx.setSound(save.sound);
-  soundLabel();
-  sfx.select();
-});
 $('start').addEventListener('click', () => startPlay());
 
-// 通り名図鑑
-function bookLabel(): void {
-  const got = BOOK.filter((e) => save.book[e.key]).length;
-  $('open-book').textContent = `図鑑 ${got}/${BOOK.length}`;
-}
-$('open-book').addEventListener('click', () => {
-  sfx.select();
-  const got = BOOK.filter((e) => save.book[e.key]).length;
-  $('book-count').textContent = `${got} / ${BOOK.length}`;
-  $('book-list').innerHTML = BOOK.map((e) => {
-    const n = save.book[e.key] ?? 0;
-    return n
-      ? `<li class="got"><b>${e.key}</b><small>${n}回</small></li>`
-      : `<li><b>？？？</b><small>ヒント：${e.hint}</small></li>`;
-  }).join('');
-  $('book').classList.remove('hidden');
-});
-$('close-book').addEventListener('click', () => {
-  sfx.click();
-  $('book').classList.add('hidden');
-});
-bookLabel();
+initBook();
 
 // お題モード
 let theme: Theme | null = null;
@@ -414,57 +373,27 @@ window.addEventListener('keydown', (e) => {
 
 // ---------- 録画（フタが閉まるところ） ----------
 
-let recorder: MediaRecorder | null = null;
+const recorder = new CanvasRecorder();
 let videoBlob: Blob | null = null;
 
 function startRecording(): void {
   videoBlob = null;
   $<HTMLButtonElement>('save-video').disabled = true;
-  if (!('MediaRecorder' in window) || !canvas.captureStream) return;
-  const types = ['video/mp4;codecs=avc1', 'video/mp4', 'video/webm;codecs=vp9', 'video/webm'];
-  const type = types.find((t) => MediaRecorder.isTypeSupported(t));
-  if (!type) return;
-  try {
-    const stream = canvas.captureStream(30);
-    const chunks: Blob[] = [];
-    const rec = new MediaRecorder(stream, { mimeType: type, videoBitsPerSecond: 5_000_000 });
-    rec.ondataavailable = (e) => {
-      if (e.data.size) chunks.push(e.data);
-    };
-    rec.onstop = () => {
-      stream.getTracks().forEach((t) => t.stop());
-      videoBlob = chunks.length ? new Blob(chunks, { type: type.split(';')[0] }) : null;
-      $<HTMLButtonElement>('save-video').disabled = !videoBlob;
-    };
-    rec.start();
-    recorder = rec;
-  } catch {
-    recorder = null;
-  }
+  recorder.start(canvas, (v) => {
+    videoBlob = v;
+    $<HTMLButtonElement>('save-video').disabled = !v;
+  });
 }
 
-game.onBeforeCapture = () => {
-  if (recorder && recorder.state !== 'inactive') recorder.stop();
-  recorder = null;
-};
+game.onBeforeCapture = () => recorder.stop();
 
 $('save-video').addEventListener('click', async () => {
   if (!videoBlob) return;
   const ext = videoBlob.type.includes('mp4') ? 'mp4' : 'webm';
   const file = new File([videoBlob], `bento.${ext}`, { type: videoBlob.type });
-  try {
-    if (navigator.canShare?.({ files: [file] })) {
-      await navigator.share({ files: [file], text: shareText() });
-      return;
-    }
-  } catch {
-    return; // キャンセル
+  if ((await shareFile(file, shareText())) === 'unsupported') {
+    downloadBlob(file, `bento-${Date.now()}.${ext}`);
   }
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(file);
-  a.download = `bento-${Date.now()}.${ext}`;
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
 });
 
 function finish(): void {
@@ -488,43 +417,17 @@ let themeResult: { name: string; cleared: boolean; date: string } | null = null;
 
 game.onShot = (photo) => {
   sfx.shutter();
-  const f = $('flash');
-  f.classList.remove('go');
-  void f.offsetWidth;
-  f.classList.add('go');
+  replayClass($('flash'), 'go');
   const result = scoreBento(game.evaluate());
   lastResult = result;
   const boxDef = BOXES[game.boxIndex];
   void waitFonts().then(() => {
     const cleared = theme ? theme.judge(result) : false;
     themeResult = theme ? { name: theme.name, cleared, date: todayLabel() } : null;
-    // バーが伸びて、最後にシールが「ペタッ」
-    const card = buildCard(photo, result, boxDef.name, themeResult, { bars: 0, label: 0 });
-    const wrap = $('card-wrap');
-    wrap.innerHTML = '';
-    wrap.appendChild(card);
-    const t0 = performance.now();
-    let stamped = false;
-    const step = () => {
-      const t = (performance.now() - t0) / 1000;
-      const bars = Math.min(1, Math.max(0, (t - 0.25) / 0.7));
-      const label = Math.min(1, Math.max(0, (t - 1.05) / 0.16));
-      buildCard(photo, result, boxDef.name, themeResult, {
-        bars: 1 - Math.pow(1 - bars, 3),
-        label,
-        canvas: card,
-      });
-      if (label > 0 && !stamped) {
-        stamped = true;
-        sfx.stamp();
-        wrap.classList.remove('thud');
-        void wrap.offsetWidth;
-        wrap.classList.add('thud');
-      }
-      if (label < 1) setTimeout(step, 33);
-      else setTimeout(() => card.toBlob((b) => (cardBlob = b), 'image/jpeg', 0.9), 30);
-    };
-    setTimeout(step, 33);
+    cardBlob = null;
+    showCardAnimated($('card-wrap'), photo, result, boxDef.name, themeResult, (b) => {
+      cardBlob = b;
+    });
     const prev = save.best[boxDef.id] ?? 0;
     const extra: string[] = [];
     if (themeResult) extra.push(cleared ? 'お題クリア！' : `お題失敗…（${theme!.hint}）`);
@@ -533,7 +436,7 @@ game.onShot = (photo) => {
     if (!save.book[key]) extra.push('図鑑に新しく登録！');
     save.book[key] = (save.book[key] ?? 0) + 1;
     persist();
-    bookLabel();
+    refreshBookLabel();
     if (result.total > prev) {
       save.best[boxDef.id] = result.total;
       persist();
@@ -545,7 +448,6 @@ game.onShot = (photo) => {
       : '<li class="perfect">どの項目もほぼ満点！</li>';
     $('result').classList.remove('hidden');
     setTimeout(() => sfx.fanfare(result.total), 1150);
-    cardBlob = null;
   });
 };
 
@@ -568,22 +470,17 @@ async function getBlob(): Promise<Blob | null> {
 
 $('save').addEventListener('click', async () => {
   const b = await getBlob();
-  if (!b) return;
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(b);
-  a.download = `bento-${Date.now()}.jpg`;
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  if (b) downloadBlob(b, `bento-${Date.now()}.jpg`);
 });
 
 $('share').addEventListener('click', async () => {
   const b = await getBlob();
   if (!b) return;
   const file = new File([b], 'bento.jpg', { type: 'image/jpeg' });
-  const data: ShareData = { text: shareText(), url: pageUrl(), files: [file] };
+  if ((await shareFile(file, shareText(), pageUrl())) === 'shared') return;
+  // ファイルは送れないが、文章とリンクなら送れる環境
   try {
-    if (navigator.canShare?.(data)) await navigator.share(data);
-    else if (navigator.share) await navigator.share({ text: shareText(), url: pageUrl() });
+    if (navigator.share) await navigator.share({ text: shareText(), url: pageUrl() });
     else toast('この環境ではシェアできません。画像を保存してね');
   } catch {
     // キャンセル
