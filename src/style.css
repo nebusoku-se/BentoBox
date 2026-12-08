@@ -1315,7 +1315,7 @@ button:focus:not(:focus-visible) {
 
 #book-list li {
   background: var(--ai-soft);
-  color: #8a93a8;
+  color: #b3a091;
   border-radius: 10px;
 }
 
