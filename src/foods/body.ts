@@ -29,65 +29,40 @@ export function prism(pts: [number, number][], depth: number): CANNON.ConvexPoly
   return new CANNON.ConvexPolyhedron({ vertices, faces });
 }
 
-export interface Scale3 {
-  x: number;
-  y: number;
-  z: number;
-}
-
-const isRotX = (r?: [number, number, number]) =>
-  !!r && Math.abs(r[0] + Math.PI / 2) < 1e-6 && r[1] === 0 && r[2] === 0;
-
-/**
- * 形をボディの座標軸ごとに拡大して足す。
- * 軸ごとに変えられるのは「回転なしの箱・円柱」と「X 軸 -90° の押し出し」だけ。
- * それ以外は 3 軸の最小値でそろえて拡大する（押し込みでは 3 軸同じなので問題ない）
- */
-function addShapes(body: CANNON.Body, def: FoodDef, k: Scale3): void {
-  const u = Math.min(k.x, k.y, k.z);
+function addShapes(body: CANNON.Body, def: FoodDef, k: number): void {
   for (const s of def.shapes()) {
     let shape: CANNON.Shape;
-    const rot = 'rot' in s ? s.rot : undefined;
     switch (s.kind) {
       case 'box':
-        shape = rot
-          ? new CANNON.Box(new CANNON.Vec3(s.half[0] * u, s.half[1] * u, s.half[2] * u))
-          : new CANNON.Box(new CANNON.Vec3(s.half[0] * k.x, s.half[1] * k.y, s.half[2] * k.z));
+        shape = new CANNON.Box(new CANNON.Vec3(s.half[0] * k, s.half[1] * k, s.half[2] * k));
         break;
       case 'sphere':
-        shape = new CANNON.Sphere(s.r * u);
+        shape = new CANNON.Sphere(s.r * k);
         break;
-      case 'cyl': {
-        const r = rot ? u : Math.min(k.x, k.z);
-        shape = new CANNON.Cylinder(s.rt * r, s.rb * r, s.h * (rot ? u : k.y), s.seg ?? 10);
+      case 'cyl':
+        shape = new CANNON.Cylinder(s.rt * k, s.rb * k, s.h * k, s.seg ?? 10);
         break;
-      }
       case 'prism':
-        shape = isRotX(rot)
-          ? prism(
-              s.pts.map(([x, y]) => [x * k.x, y * k.z]),
-              s.depth * k.y,
-            )
-          : prism(
-              s.pts.map(([x, y]) => [x * u, y * u]),
-              s.depth * u,
-            );
+        shape = prism(
+          s.pts.map(([x, y]) => [x * k, y * k]),
+          s.depth * k,
+        );
         break;
     }
-    const pos = s.pos ? new CANNON.Vec3(s.pos[0] * k.x, s.pos[1] * k.y, s.pos[2] * k.z) : undefined;
+    const pos = s.pos ? new CANNON.Vec3(s.pos[0] * k, s.pos[1] * k, s.pos[2] * k) : undefined;
     let q: CANNON.Quaternion | undefined;
-    if (rot) {
+    if ('rot' in s && s.rot) {
       q = new CANNON.Quaternion();
-      q.setFromEuler(...rot);
+      q.setFromEuler(...s.rot);
     }
     body.addShape(shape, pos, q);
   }
 }
 
-/** 当たり判定の大きさを変える（押し込みで縮める・戻す、ごはんを箱に合わせて広げる） */
-export function setBodyScale(body: CANNON.Body, def: FoodDef, k: number | Scale3): void {
+/** 当たり判定の大きさを変える（押し込みで縮める・戻す） */
+export function setBodyScale(body: CANNON.Body, def: FoodDef, k: number): void {
   while (body.shapes.length) body.removeShape(body.shapes[0]);
-  addShapes(body, def, typeof k === 'number' ? { x: k, y: k, z: k } : k);
+  addShapes(body, def, k);
   body.updateMassProperties();
 }
 
@@ -98,7 +73,7 @@ export function makeBody(def: FoodDef, material: CANNON.Material): CANNON.Body {
     linearDamping: 0.08,
     angularDamping: def.round ? 0.3 : 0.55,
   });
-  addShapes(body, def, { x: 1, y: 1, z: 1 });
+  addShapes(body, def, 1);
   body.allowSleep = true;
   body.sleepSpeedLimit = 0.3;
   body.sleepTimeLimit = 0.5;

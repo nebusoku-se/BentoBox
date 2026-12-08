@@ -3,7 +3,7 @@ import * as CANNON from 'cannon-es';
 import { CONFIG } from './config';
 import { createStage, type Stage } from './scene';
 import { BOXES, buildBento, buildLid, disposeBento, type Bento } from './boxes';
-import { FOOD_BY_ID, makeBody, setBodyScale, type FoodDef, type Scale3 } from './foods';
+import { FOOD_BY_ID, makeBody, setBodyScale, type FoodDef } from './foods';
 import * as sfx from './audio';
 import type { ScoreInput } from './scoring';
 import { measureBento } from './measure';
@@ -19,12 +19,7 @@ interface Placed {
   lastRoll: number;
   /** 見た目と当たり判定の大きさ（押し込むと縮み、離すと戻る） */
   scale: number;
-  /** ごはんを箱に合わせて広げた倍率（ボディの座標軸ごと） */
-  fit: Scale3;
-  fitAnim: { from: Scale3; to: Scale3; p0: CANNON.Vec3; p1: CANNON.Vec3; t: number } | null;
-  fitted: boolean;
-  /** 当たり判定を今どの倍率で作ってあるか */
-  bodyScale: Scale3;
+  bodyScale: number;
   /** ほぼ静止している時間（細かい震えが続く食材を眠らせるため） */
   still: number;
 }
@@ -39,9 +34,6 @@ interface Cam {
 function buzz(ms: number): void {
   navigator.vibrate?.(ms);
 }
-
-/** 箱に合わせて広がるごはん */
-const FIT_IDS = new Set(['rice', 'rice_s', 'rice_round', 'rice_oval']);
 
 const TITLE_PITCH = 0.62;
 const SHOT = { yaw: 0.42, pitch: 0.86 };
@@ -464,10 +456,7 @@ export class Game {
       lastSound: -1,
       lastRoll: 0,
       scale: 1,
-      fit: { x: 1, y: 1, z: 1 },
-      fitAnim: null,
-      fitted: false,
-      bodyScale: { x: 1, y: 1, z: 1 },
+      bodyScale: 1,
       still: 0,
     };
     body.addEventListener('collide', (e: { contact: CANNON.ContactEquation }) => {
@@ -664,7 +653,6 @@ export class Game {
       b.fixedRotation = false;
       b.angularVelocity.setZero();
       b.updateMassProperties();
-      this.pressed.fitted = false;
       this.calmUntil = this.time + 0.9;
       sfx.squish();
     }
@@ -734,13 +722,9 @@ export class Game {
         q.scale = Math.min(1, q.scale + dt * 0.9);
         q.body.wakeUp();
       }
-      const eff = { x: q.scale * q.fit.x, y: q.scale * q.fit.y, z: q.scale * q.fit.z };
-      const bs = q.bodyScale;
-      const diff = Math.max(Math.abs(eff.x - bs.x), Math.abs(eff.y - bs.y), Math.abs(eff.z - bs.z));
-      const settled = q.scale === 1 && !q.fitAnim && diff > 1e-6;
-      if (diff > 0.015 || settled) {
-        setBodyScale(q.body, q.def, eff);
-        q.bodyScale = eff;
+      if (Math.abs(q.scale - q.bodyScale) > 0.02 || (q.scale === 1 && q.bodyScale !== 1)) {
+        setBodyScale(q.body, q.def, q.scale);
+        q.bodyScale = q.scale;
       }
       if (calm && q !== p) {
         // まわりが吹っ飛ばないように
@@ -864,9 +848,7 @@ export class Game {
           p.still = 0;
         }
       }
-      this.updateRiceFit(p, dt);
-      const f = p.fit;
-      if (p.scale < 1 || f.x !== 1 || f.z !== 1 || p.obj.scale.x !== 1) {
+      if (p.scale < 1 || p.obj.scale.x !== 1) {
         // 押されている間は少し平たく
         let flat = 1;
         let wide = 1;
@@ -875,7 +857,7 @@ export class Game {
           flat = 0.84 + w;
           wide = 1.06 - w * 0.5;
         }
-        p.obj.scale.set(p.scale * wide * f.x, p.scale * flat * f.y, p.scale * wide * f.z);
+        p.obj.scale.set(p.scale * wide, p.scale * flat, p.scale * wide);
       }
       if (
         this.physicsOn &&
@@ -953,157 +935,6 @@ export class Game {
         this.onShot?.(photo);
       }
     }
-  }
-
-  // ---------- ごはんを箱に合わせて広げる ----------
-
-  /** 落ち着いたごはんを、まわりのすき間に合わせて少し広げる（アニメーション付き） */
-  private updateRiceFit(p: Placed, dt: number): void {
-    const b = p.body;
-    if (p.fitAnim) {
-      const a = p.fitAnim;
-      a.t = Math.min(1, a.t + dt / 0.35);
-      const k = 1 - Math.pow(1 - a.t, 3);
-      p.fit = {
-        x: a.from.x + (a.to.x - a.from.x) * k,
-        y: a.from.y + (a.to.y - a.from.y) * k,
-        z: a.from.z + (a.to.z - a.from.z) * k,
-      };
-      b.position.set(
-        a.p0.x + (a.p1.x - a.p0.x) * k,
-        a.p0.y + (a.p1.y - a.p0.y) * k,
-        a.p0.z + (a.p1.z - a.p0.z) * k,
-      );
-      if (a.t >= 1) {
-        p.fitAnim = null;
-        b.wakeUp();
-      }
-      return;
-    }
-    if (
-      p.fitted ||
-      !FIT_IDS.has(p.def.id) ||
-      !this.physicsOn ||
-      this.mode !== 'play' ||
-      p === this.pressed
-    )
-      return;
-    const resting = b.sleepState === CANNON.Body.SLEEPING || p.still > 0.6;
-    if (!resting) return;
-    p.fitted = true;
-    const r = this.computeFit(p);
-    if (!r) return;
-    p.fitAnim = { from: { ...p.fit }, to: r.fit, p0: b.position.clone(), p1: r.pos, t: 0 };
-    sfx.squish();
-  }
-
-  /** 壁やまわりの食材までの距離を測って、広げる倍率と、ずらす位置を決める */
-  private computeFit(p: Placed): { fit: Scale3; pos: CANNON.Vec3 } | null {
-    const b = p.body;
-    const q = b.quaternion;
-    const up = q.vmult(new CANNON.Vec3(0, 1, 0));
-    if (up.y < 0.95) return null; // 立てたり倒したりしているときは広げない
-    const c = b.position;
-    if (!this.bento.contains(c.x, c.z, 0)) return null;
-    const flat = (v: CANNON.Vec3) => {
-      v.y = 0;
-      v.normalize();
-      return v;
-    };
-    const ax = flat(q.vmult(new CANNON.Vec3(1, 0, 0)));
-    const az = flat(q.vmult(new CANNON.Vec3(0, 0, 1)));
-
-    const s0 = p.def.shapes()[0];
-    let hx: number;
-    let hz: number;
-    let hy: number;
-    let round = false;
-    if (s0.kind === 'box') [hx, hy, hz] = s0.half;
-    else if (s0.kind === 'cyl') {
-      hx = hz = s0.rt;
-      hy = s0.h / 2;
-      round = true;
-    } else if (s0.kind === 'prism') {
-      hx = Math.max(...s0.pts.map(([x]) => Math.abs(x)));
-      hz = Math.max(...s0.pts.map(([, y]) => Math.abs(y)));
-      hy = s0.depth / 2;
-      round = true;
-    } else return null;
-    const cur = p.fit;
-    const MAXF = 1.3;
-    const GAP = 0.15;
-
-    // 中心から dir 方向に、高さと横位置を変えて何本か測り、いちばん近い障害物までの距離
-    const dist = (dir: CANNON.Vec3, side: CANNON.Vec3, sideHalf: number) => {
-      let d = 30;
-      for (const lat of [-0.7, 0, 0.7]) {
-        for (const h of [-0.4, 0.3]) {
-          const from = new CANNON.Vec3(
-            c.x + side.x * lat * sideHalf,
-            c.y + h * hy * cur.y,
-            c.z + side.z * lat * sideHalf,
-          );
-          const to = new CANNON.Vec3(from.x + dir.x * 30, from.y, from.z + dir.z * 30);
-          if (this.world.raycastClosest(from, to, { skipBackfaces: true }, this.rayResult)) {
-            d = Math.min(d, this.rayResult.distance);
-          }
-        }
-      }
-      return d;
-    };
-
-    if (round) {
-      // 丸・小判：形を保ったまま一様に広げる
-      let f = MAXF;
-      for (let i = 0; i < 8; i++) {
-        const t = (i / 8) * Math.PI * 2;
-        const dir = new CANNON.Vec3(
-          ax.x * Math.cos(t) + az.x * Math.sin(t),
-          0,
-          ax.z * Math.cos(t) + az.z * Math.sin(t),
-        );
-        const r = 1 / Math.sqrt((Math.cos(t) / hx) ** 2 + (Math.sin(t) / hz) ** 2);
-        let d = 30;
-        for (const h of [-0.4, 0.3]) {
-          const from = new CANNON.Vec3(c.x, c.y + h * hy * cur.y, c.z);
-          const to = new CANNON.Vec3(from.x + dir.x * 30, from.y, from.z + dir.z * 30);
-          if (this.world.raycastClosest(from, to, { skipBackfaces: true }, this.rayResult)) {
-            d = Math.min(d, this.rayResult.distance);
-          }
-        }
-        f = Math.min(f, (d - GAP) / r);
-      }
-      f = Math.max(f, cur.x);
-      if (f < cur.x * 1.03) return null;
-      return { fit: { x: f, y: cur.y, z: f }, pos: c.clone() };
-    }
-
-    // 四角いごはん：縦横それぞれ、両側のすき間を埋めるように広げ、必要なら広い方へずらす
-    const axis = (
-      dir: CANNON.Vec3,
-      side: CANNON.Vec3,
-      half: number,
-      sideHalf: number,
-      now: number,
-    ) => {
-      const dP = dist(dir, side, sideHalf);
-      const dN = dist(new CANNON.Vec3(-dir.x, 0, -dir.z), side, sideHalf);
-      let nh = Math.min((dP + dN) / 2 - GAP, half * MAXF);
-      nh = Math.max(nh, half * now);
-      let shift = 0;
-      if (dP - GAP < nh) shift = -(nh - (dP - GAP));
-      else if (dN - GAP < nh) shift = nh - (dN - GAP);
-      return { f: nh / half, shift };
-    };
-    const X = axis(ax, az, hx, hz * cur.z, cur.x);
-    const Z = axis(az, ax, hz, hx * cur.x, cur.z);
-    if (X.f < cur.x * 1.03 && Z.f < cur.z * 1.03) return null;
-    const pos = new CANNON.Vec3(
-      c.x + ax.x * X.shift + az.x * Z.shift,
-      c.y,
-      c.z + ax.z * X.shift + az.z * Z.shift,
-    );
-    return { fit: { x: X.f, y: cur.y, z: Z.f }, pos };
   }
 
   /** 開発用：カメラを即座に目標へ */
