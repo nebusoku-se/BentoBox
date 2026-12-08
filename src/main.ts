@@ -19,8 +19,15 @@ import { waitFonts } from './fontwait';
 import * as sfx from './audio';
 import { persist, save } from './store';
 import { CONFIG } from './config';
+import { seigaihaCanvas } from './textures';
 
 void import('./fonts');
+
+// UI 用の青海波（のれんの柄）
+document.documentElement.style.setProperty(
+  '--seigaiha',
+  `url(${seigaihaCanvas('#27457a', 'rgba(255,255,255,0.16)', 32, 256).toDataURL()})`,
+);
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 
@@ -212,7 +219,7 @@ const TABS: { cat: Food['category']; label: string }[] = [
   { cat: '主食', label: 'ごはん' },
   { cat: '主菜', label: 'おかず' },
   { cat: '副菜', label: '副菜' },
-  { cat: 'アクセント', label: 'かざり' },
+  { cat: 'アクセント', label: 'その他' },
 ];
 let currentTab: Food['category'] = '主食';
 const tabBtns = TABS.map((t) => {
@@ -565,7 +572,7 @@ $('new').addEventListener('click', () => toTitle());
 let perfSum = 0;
 let perfN = 0;
 function adaptQuality(rawDt: number): void {
-  if (game.mode !== 'play' || rawDt > 0.25) return;
+  if (game.mode !== 'play' || rawDt > 0.25 || rawDt <= 0) return;
   perfSum += rawDt;
   perfN++;
   if (perfN < 90) return;
@@ -582,7 +589,8 @@ function adaptQuality(rawDt: number): void {
 let last = performance.now();
 function loop(now: number): void {
   const raw = (now - last) / 1000;
-  const dt = Math.min(0.05, raw);
+  // rAF の時刻は直前の performance.now() より古いことがあるので 0 未満にしない
+  const dt = Math.min(0.05, Math.max(0, raw));
   last = now;
   adaptQuality(raw);
   try {

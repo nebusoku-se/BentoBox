@@ -74,6 +74,16 @@ export class Game {
   private calmUntil = 0;
   private pusher: THREE.Mesh;
   private marker: THREE.Mesh;
+  /** 着地予測：落ちて最初に止まる位置の半透明の影と、そこまでの点線 */
+  private landing: THREE.Object3D | null = null;
+  private landingY = 0;
+  private guide = new THREE.Group();
+  private landingMat = new THREE.MeshBasicMaterial({
+    color: '#3f6fc0',
+    transparent: true,
+    opacity: 0.38,
+    depthWrite: false,
+  });
   private foodMat = new CANNON.Material('food');
   private boxMat = new CANNON.Material('box');
   private cam: Cam = { yaw: 0, pitch: TITLE_PITCH, dist: 60 };
@@ -120,6 +130,12 @@ export class Game {
     this.marker.renderOrder = 2;
     this.marker.visible = false;
     this.stage.scene.add(this.marker);
+
+    const dotGeo = new THREE.SphereGeometry(0.13, 8, 6);
+    const dotMat = new THREE.MeshBasicMaterial({ color: '#d9482b' });
+    for (let i = 0; i < 8; i++) this.guide.add(new THREE.Mesh(dotGeo, dotMat));
+    this.guide.visible = false;
+    this.stage.scene.add(this.guide);
 
     // 押し込みの目印（指先の丸）
     this.pusher = new THREE.Mesh(
@@ -258,9 +274,24 @@ export class Game {
       this.ghost.removeFromParent();
       this.ghost = null;
     }
+    if (this.landing) {
+      this.landing.removeFromParent();
+      this.landing = null;
+    }
     this.selected = def;
     this.marker.visible = false;
     if (!def) return;
+    this.landing = def.build();
+    this.landing.traverse((o) => {
+      if (o instanceof THREE.Mesh) {
+        o.material = this.landingMat;
+        o.castShadow = false;
+        o.receiveShadow = false;
+        o.renderOrder = 1;
+      }
+    });
+    this.landing.visible = false;
+    this.stage.scene.add(this.landing);
     this.ghost = def.build();
     this.ghost.visible = false;
     this.stage.scene.add(this.ghost);
@@ -368,16 +399,22 @@ export class Game {
     g.quaternion.copy(shown);
     const hx = Math.max(-bb.min.x, bb.max.x) * 0.8;
     const hz = Math.max(-bb.min.z, bb.max.z) * 0.8;
+    // 食材の下の面を 5×5 点で調べ、いちばん高いところに最初に当たるとみなす
     let top = 0;
     let center = 0;
-    for (const sx of [-1, 0, 1]) {
-      for (const sz of [-1, 0, 1]) {
+    for (const sx of [-1, -0.5, 0, 0.5, 1]) {
+      for (const sz of [-1, -0.5, 0, 0.5, 1]) {
         const y = this.surfaceY(x + sx * hx, z + sz * hz);
         top = Math.max(top, y);
         if (sx === 0 && sz === 0) center = y;
       }
     }
-    this.ghostBaseY = top - bb.min.y + CONFIG.dropClearance;
+    this.landingY = top - bb.min.y;
+    this.ghostBaseY = this.landingY + CONFIG.dropClearance + 2.6;
+    if (this.landing) {
+      this.landing.position.set(x, this.landingY, z);
+      this.landing.quaternion.copy(this.ghostTarget);
+    }
     g.position.set(x, this.ghostBaseY, z);
     const show = this.time >= this.ghostHiddenUntil;
     g.visible = show;
@@ -819,6 +856,21 @@ export class Game {
       this.ghost.position.y = this.ghostBaseY + Math.sin(this.time * 5) * 0.15;
       const m = this.marker.material as THREE.MeshBasicMaterial;
       m.opacity = 0.6 + Math.sin(this.time * 6) * 0.25;
+    }
+    // 着地予測の影と点線
+    const guideOn = !!this.ghost?.visible && this.marker.visible && this.mode === 'play';
+    if (this.landing) this.landing.visible = guideOn;
+    this.guide.visible = guideOn;
+    if (guideOn && this.ghost) {
+      const from = this.ghostBaseY - 0.6;
+      const to = this.landingY + 0.6;
+      const n = this.guide.children.length;
+      this.landingMat.opacity = 0.3 + Math.sin(this.time * 6) * 0.08;
+      this.guide.children.forEach((d, i) => {
+        const k = (i + ((this.time * 2) % 1)) / n;
+        d.position.set(this.ghost!.position.x, from + (to - from) * k, this.ghost!.position.z);
+        d.visible = from > to;
+      });
     }
 
     const k = 1 - Math.exp(-dt * 7);

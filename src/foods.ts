@@ -3,6 +3,7 @@ import * as CANNON from 'cannon-es';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { salmonTexture, spiralTexture } from './textures';
+import { MORE_FOODS, RICE_VARIANTS } from './foods2';
 
 // 単位はおおよそ cm。原点は物理ボディの中心と一致させる。
 
@@ -38,16 +39,20 @@ export interface FoodDef {
 // ---------- 小道具 ----------
 
 const cache = new Map<string, unknown>();
-function memo<T>(key: string, make: () => T): T {
+export function memo<T>(key: string, make: () => T): T {
   if (!cache.has(key)) cache.set(key, make());
   return cache.get(key) as T;
 }
 
-function std(color: string, roughness: number, extra: THREE.MeshStandardMaterialParameters = {}) {
+export function std(
+  color: string,
+  roughness: number,
+  extra: THREE.MeshStandardMaterialParameters = {},
+) {
   return new THREE.MeshStandardMaterial({ color, roughness, metalness: 0.05, ...extra });
 }
 
-function glossy(color: string, roughness: number, clearcoat = 0.8) {
+export function glossy(color: string, roughness: number, clearcoat = 0.8) {
   return new THREE.MeshPhysicalMaterial({
     color,
     roughness,
@@ -57,14 +62,17 @@ function glossy(color: string, roughness: number, clearcoat = 0.8) {
   });
 }
 
-function mesh(geo: THREE.BufferGeometry, mat: THREE.Material | THREE.Material[]): THREE.Mesh {
+export function mesh(
+  geo: THREE.BufferGeometry,
+  mat: THREE.Material | THREE.Material[],
+): THREE.Mesh {
   const m = new THREE.Mesh(geo, mat);
   m.castShadow = true;
   m.receiveShadow = true;
   return m;
 }
 
-function group(...children: THREE.Object3D[]): THREE.Group {
+export function group(...children: THREE.Object3D[]): THREE.Group {
   const g = new THREE.Group();
   for (const c of children) g.add(c);
   return g;
@@ -131,7 +139,7 @@ function roundedPolyShape(pts: [number, number][], r: number): THREE.Shape {
   return s;
 }
 
-function ellipsePts(rx: number, ry: number, n: number): [number, number][] {
+export function ellipsePts(rx: number, ry: number, n: number): [number, number][] {
   const pts: [number, number][] = [];
   for (let i = 0; i < n; i++) {
     const a = (i / n) * Math.PI * 2;
@@ -315,7 +323,7 @@ function lettuceGeo(): THREE.BufferGeometry {
 }
 
 /** 細かく分割した角丸ボックス（でこぼこさせる用） */
-function denseRoundedBox(w: number, h: number, d: number, r: number, step: number) {
+export function denseRoundedBox(w: number, h: number, d: number, r: number, step: number) {
   const g = new THREE.BoxGeometry(
     w,
     h,
@@ -341,7 +349,7 @@ function denseRoundedBox(w: number, h: number, d: number, r: number, step: numbe
   return g;
 }
 
-function starShape(n: number, ro: number, ri: number): THREE.Shape {
+export function starShape(n: number, ro: number, ri: number): THREE.Shape {
   const s = new THREE.Shape();
   for (let i = 0; i < n * 2; i++) {
     const a = (i / (n * 2)) * Math.PI * 2 + Math.PI / 2;
@@ -353,12 +361,36 @@ function starShape(n: number, ro: number, ri: number): THREE.Shape {
   return s;
 }
 
+/** 紙のおかずカップ（コーンやきんぴらで使う） */
+export function cupGeometry(): THREE.BufferGeometry {
+  return memo('g.cup', () => {
+    const c = new THREE.CylinderGeometry(1.75, 1.35, 1.7, 96, 1, true);
+    const p = c.attributes.position;
+    for (let i = 0; i < p.count; i++) {
+      const x = p.getX(i);
+      const z = p.getZ(i);
+      const a = Math.atan2(z, x);
+      const k = 1 + 0.035 * Math.cos(a * 24);
+      p.setX(i, x * k);
+      p.setZ(i, z * k);
+    }
+    c.computeVertexNormals();
+    const bottom = new THREE.CircleGeometry(1.36, 32);
+    bottom.rotateX(Math.PI / 2);
+    bottom.translate(0, -0.85, 0);
+    return mergeGeometries([c.toNonIndexed(), bottom.toNonIndexed()]);
+  });
+}
+
+export const riceMat = () => memo('m.rice', () => std('#fbf9f2', 0.62));
+
 // ---------- 食材定義 ----------
 
-export const FOODS: FoodDef[] = [
+const BASE_FOODS: FoodDef[] = [
   {
     id: 'rice',
-    name: '白米',
+    name: '白米（大）',
+    short: '白米',
     category: '主食',
     nutri: { staple: 1.5 },
     colors: { white: 1 },
@@ -799,23 +831,6 @@ export const FOODS: FoodDef[] = [
     pitch: 1.0,
     shapes: () => [{ kind: 'cyl', rt: 1.75, rb: 1.35, h: 1.8, seg: 10 }],
     build: () => {
-      const cupGeo = memo('g.cup', () => {
-        const c = new THREE.CylinderGeometry(1.75, 1.35, 1.7, 96, 1, true);
-        const p = c.attributes.position;
-        for (let i = 0; i < p.count; i++) {
-          const x = p.getX(i);
-          const z = p.getZ(i);
-          const a = Math.atan2(z, x);
-          const k = 1 + 0.035 * Math.cos(a * 24);
-          p.setX(i, x * k);
-          p.setZ(i, z * k);
-        }
-        c.computeVertexNormals();
-        const bottom = new THREE.CircleGeometry(1.36, 32);
-        bottom.rotateX(Math.PI / 2);
-        bottom.translate(0, -0.85, 0);
-        return mergeGeometries([c.toNonIndexed(), bottom.toNonIndexed()]);
-      });
       const cornGeo = memo('g.corn', () => {
         const parts: THREE.BufferGeometry[] = [];
         const fill = new THREE.CircleGeometry(1.68, 32);
@@ -838,7 +853,7 @@ export const FOODS: FoodDef[] = [
       });
       return group(
         mesh(
-          cupGeo,
+          cupGeometry(),
           memo('m.cup', () => std('#f6c6d2', 0.6, { side: THREE.DoubleSide })),
         ),
         mesh(
@@ -913,4 +928,15 @@ export const FOODS: FoodDef[] = [
   },
 ];
 
+/** トレイに並ぶ順：ごはんの仲間は白米の後ろ、おかずは各カテゴリの後ろ */
+export const FOODS: FoodDef[] = [
+  ...BASE_FOODS.slice(0, 1),
+  ...RICE_VARIANTS,
+  ...BASE_FOODS.slice(1),
+  ...MORE_FOODS,
+];
+
 export const FOOD_BY_ID = new Map(FOODS.map((f) => [f.id, f]));
+
+/** ごはん類の id（コンボやお題の判定用） */
+export const RICE_IDS = ['rice', 'rice_s', 'rice_round', 'rice_oval', 'onigiri', 'tawara'];

@@ -54,7 +54,7 @@ export const BOXES: BoxDef[] = [
     id: 'pastel',
     name: '定番パステル長方形',
     desc: 'いちばん自由に詰められる、はじめての1箱に。',
-    depth: 4.8,
+    depth: 6.2,
     wall: 0.9,
     outline: (i) => rrect(18 - 2 * i, 12.5 - 2 * i, Math.max(2.4 - i, 0.2)),
     material: () =>
@@ -70,7 +70,7 @@ export const BOXES: BoxDef[] = [
     id: 'wappa',
     name: '丸型わっぱ',
     desc: '木のぬくもり。角がないので丸い食材がころころ。',
-    depth: 4.4,
+    depth: 5.8,
     wall: 0.7,
     outline: (i) => ellipse(8 - i, 8 - i),
     material: () => {
@@ -83,7 +83,7 @@ export const BOXES: BoxDef[] = [
     id: 'shokado',
     name: '仕切り付き松花堂',
     desc: '4マスに分かれていて、きれいに詰めやすい。',
-    depth: 4.5,
+    depth: 5.9,
     wall: 0.9,
     outline: (i) => rrect(16 - 2 * i, 16 - 2 * i, Math.max(1.2 - i, 0.2)),
     material: () =>
@@ -103,7 +103,7 @@ export const BOXES: BoxDef[] = [
     id: 'alumi',
     name: '小判型アルミ',
     desc: 'レトロな細長い楕円。バランスよく並べるのは少し難しい。',
-    depth: 4.5,
+    depth: 5.8,
     wall: 0.5,
     outline: (i) => ellipse(10.5 - i, 6 - i),
     material: () =>

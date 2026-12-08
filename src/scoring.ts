@@ -1,4 +1,4 @@
-import type { ColorTag, FoodDef, NutriTag } from './foods';
+import { FOOD_BY_ID, RICE_IDS, type ColorTag, type FoodDef, type NutriTag } from './foods';
 
 export type ItemState = 'in' | 'over' | 'out';
 
@@ -40,15 +40,22 @@ const COLOR_NAMES: Record<ColorTag, string> = {
 export const COLORS: ColorTag[] = ['white', 'brown', 'yellow', 'red', 'green'];
 
 const COMBOS: { name: string; need: string[][] }[] = [
-  { name: '日の丸コンボ', need: [['rice', 'onigiri'], ['ume']] },
+  { name: '日の丸コンボ', need: [RICE_IDS, ['ume']] },
   { name: 'さっぱり揚げ物', need: [['karaage'], ['lettuce']] },
-  { name: '和定食', need: [['rice', 'onigiri'], ['salmon']] },
-  { name: 'ハンバーグ定食', need: [['rice'], ['hamburg']] },
+  { name: '和定食', need: [RICE_IDS, ['salmon']] },
+  { name: 'ハンバーグ定食', need: [['rice', 'rice_s', 'rice_round', 'rice_oval'], ['hamburg']] },
   { name: '洋食屋さん', need: [['ebi'], ['lettuce', 'tomato']] },
-  { name: '遠足の王道', need: [['onigiri'], ['karaage']] },
+  { name: '遠足の王道', need: [['onigiri', 'tawara'], ['karaage']] },
   { name: '運動会の三種の神器', need: [['tako'], ['karaage'], ['tamago']] },
   { name: 'イタリアン気分', need: [['meatball'], ['tomato']] },
   { name: '彩り野菜', need: [['broccoli'], ['corn', 'tomato']] },
+  { name: '居酒屋メニュー', need: [['edamame'], ['karaage', 'sausage']] },
+  { name: 'おふくろの味', need: [['kinpira'], ['hourenso']] },
+  { name: 'イモづくし', need: [['korokke'], ['potesara']] },
+  { name: '中華弁当', need: [RICE_IDS, ['shumai']] },
+  { name: 'キャラ弁', need: [['usagi'], ['tako']] },
+  { name: 'お花畑', need: [['ninjin'], ['broccoli', 'hourenso']] },
+  { name: 'デザート付き', need: [['usagi', 'ichigo']] },
 ];
 
 /** 成立しているコンボ名 */
@@ -220,24 +227,6 @@ interface NameCtx {
   nut: Record<NutriTag, number>;
 }
 
-const NAMES: Record<string, string> = {
-  rice: '白米',
-  onigiri: 'おにぎり',
-  karaage: '唐揚げ',
-  hamburg: 'ハンバーグ',
-  ebi: 'エビフライ',
-  salmon: '焼き鮭',
-  meatball: 'ミートボール',
-  tamago: '卵焼き',
-  tako: 'タコさん',
-  broccoli: 'ブロッコリー',
-  tomato: 'プチトマト',
-  lettuce: 'レタス',
-  corn: 'コーン',
-  ume: '梅干し',
-  baran: 'バラン',
-};
-
 function nameBento(c: NameCtx): [string, string] {
   const n = (id: string) => c.counts.get(id) ?? 0;
   const nt = c.nut.staple + c.nut.main + c.nut.veg;
@@ -249,9 +238,10 @@ function nameBento(c: NameCtx): [string, string] {
   if (c.spilled >= 3) return ['テーブルにも盛り付け弁当', 'お弁当箱の外まで料理があふれています。'];
   if (c.overflow >= 3) return ['フタが閉まらない山盛り弁当', '欲張りすぎてフタが浮いています。'];
   if (n('tomato') >= 10) return ['プチトマトの海', 'もはやトマト狩り。転がり落ちないように注意。'];
+  if (n('usagi') + n('ichigo') >= 5) return ['デザートが本体弁当', 'ごはんより先に食べたくなる。'];
   if (c.kinds === 1 && c.edibleCount >= 3) {
     const id = [...c.counts.keys()].find((k) => k !== 'baran')!;
-    return [`${NAMES[id]}だけ弁当`, '潔い。一点突破の構え。'];
+    return [`${FOOD_BY_ID.get(id)?.name ?? id}だけ弁当`, '潔い。一点突破の構え。'];
   }
   if (c.shares.brown >= 0.85) return ['茶色い暴力弁当', 'わんぱくすぎる！野菜の存在を忘れている。'];
   if (all >= 20) return ['料亭も嫉妬する黄金比弁当', '見た目も栄養も完璧な芸術品！'];
@@ -281,6 +271,7 @@ export const BOOK: { key: string; hint: string }[] = [
   { key: '日の丸弁当', hint: '白と赤だけ' },
   { key: 'プチトマトの海', hint: '赤くて丸いものを大量に' },
   { key: 'タコさん大行進', hint: 'タコさんをたくさん' },
+  { key: 'デザートが本体弁当', hint: '甘いものだらけ' },
   { key: 'バラン職人の弁当', hint: '仕切りにこだわる' },
   { key: '〇〇だけ弁当', hint: '1種類だけで勝負' },
   { key: 'フタが閉まらない山盛り弁当', hint: '盛りすぎる' },

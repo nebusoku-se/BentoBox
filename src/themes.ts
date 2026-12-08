@@ -1,4 +1,5 @@
 import type { ScoreResult } from './scoring';
+import { RICE_IDS } from './foods';
 
 export interface Theme {
   id: string;
@@ -18,8 +19,9 @@ export const THEMES: Theme[] = [
   {
     id: 'undokai',
     name: '運動会のお弁当',
-    hint: 'タコさん・唐揚げ・おにぎりは必須！',
-    judge: (r) => n(r, 'tako') >= 2 && n(r, 'karaage') >= 2 && n(r, 'onigiri') >= 1,
+    hint: 'タコさん・唐揚げ・おにぎり（俵でもOK）は必須！',
+    judge: (r) =>
+      n(r, 'tako') >= 2 && n(r, 'karaage') >= 2 && n(r, 'onigiri') + n(r, 'tawara') >= 1,
   },
   {
     id: 'brown',
@@ -45,8 +47,8 @@ export const THEMES: Theme[] = [
     hint: '白米と梅干しだけで勝負',
     judge: (r) =>
       n(r, 'ume') >= 1 &&
-      n(r, 'rice') + n(r, 'onigiri') >= 1 &&
-      [...r.counts.keys()].every((id) => ['rice', 'onigiri', 'ume', 'baran'].includes(id)),
+      RICE_IDS.some((id) => n(r, id) >= 1) &&
+      [...r.counts.keys()].every((id) => [...RICE_IDS, 'ume', 'baran'].includes(id)),
   },
   {
     id: 'yama',
