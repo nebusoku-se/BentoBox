@@ -621,6 +621,10 @@ export class Game {
     if (!p) return false;
     this.pressed = p;
     p.body.material = this.slipMat;
+    // 滑りやすくして押しつけると回り出して止まらないので、押している間は回転を止める
+    p.body.fixedRotation = true;
+    p.body.angularVelocity.setZero();
+    p.body.updateMassProperties();
     this.pressTo = { x: p.body.position.x, z: p.body.position.z };
     this.pressTravel = 0;
     this.pressLast = { ...this.pressTo };
@@ -646,7 +650,11 @@ export class Game {
 
   private endPress(): void {
     if (this.pressed) {
-      this.pressed.body.material = this.foodMat;
+      const b = this.pressed.body;
+      b.material = this.foodMat;
+      b.fixedRotation = false;
+      b.angularVelocity.setZero();
+      b.updateMassProperties();
       this.calmUntil = this.time + 0.9;
       sfx.squish();
     }
@@ -682,7 +690,7 @@ export class Game {
     b.velocity.z += (vz - b.velocity.z) * 0.5;
     // 下への押しつけは「力」で（速度を上書きすると床を突き抜ける）
     b.applyForce(new CANNON.Vec3(0, -b.mass * 220, 0), b.position);
-    b.angularVelocity.scale(0.9, b.angularVelocity);
+    b.angularVelocity.setZero();
   }
 
   private applyPush(dt: number): void {
@@ -727,7 +735,7 @@ export class Game {
         if (s > 4) v.scale(4 / s, v);
         const w = q.body.angularVelocity;
         const ws = w.length();
-        if (ws > 6) w.scale(6 / ws, w);
+        if (ws > 3) w.scale(3 / ws, w);
       }
     }
   }
