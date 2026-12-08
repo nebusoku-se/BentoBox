@@ -131,38 +131,44 @@ export function woodBandTexture(): THREE.CanvasTexture {
   });
 }
 
-/** 青海波（せいがいは）の柄。タイル状に繰り返せる */
-export function seigaihaCanvas(bg: string, line: string, R = 32, size = 256): HTMLCanvasElement {
+/**
+ * 豆絞り（藍地に白い水玉。手ぬぐいの定番柄）。タイル状に繰り返せる。
+ * 染めのにじみが出るよう、水玉のふちを少しぼかし、布目をうっすら入れる
+ */
+export function mameCanvas(bg: string, dot: string, size = 256, n = 4): HTMLCanvasElement {
   const c = document.createElement('canvas');
   c.width = c.height = size;
   const ctx = c.getContext('2d')!;
   ctx.fillStyle = bg;
   ctx.fillRect(0, 0, size, size);
-  const rows = size / (R / 2);
-  const cols = size / (2 * R);
-  for (let row = -2; row <= rows + 2; row++) {
-    const y = row * (R / 2);
-    const off = row % 2 === 0 ? 0 : R;
-    for (let col = -1; col <= cols + 1; col++) {
-      const x = col * 2 * R + off;
-      ctx.fillStyle = bg;
+  // 布目
+  const r = rng(5);
+  for (let i = 0; i < size; i += 2) {
+    ctx.fillStyle = `rgba(255,255,255,${0.02 + r() * 0.025})`;
+    ctx.fillRect(0, i, size, 1);
+    ctx.fillStyle = `rgba(0,0,0,${0.02 + r() * 0.03})`;
+    ctx.fillRect(i, 0, 1, size);
+  }
+  const cell = size / n;
+  const rad = cell * 0.2;
+  for (let j = -1; j <= n; j++) {
+    for (let i = -1; i <= n; i++) {
+      const x = (i + (j % 2 === 0 ? 0.25 : 0.75)) * cell;
+      const y = (j + 0.5) * cell;
+      const g = ctx.createRadialGradient(x, y, rad * 0.6, x, y, rad * 1.08);
+      g.addColorStop(0, dot);
+      g.addColorStop(1, 'rgba(255,255,255,0)');
+      ctx.fillStyle = g;
       ctx.beginPath();
-      ctx.arc(x, y, R, 0, Math.PI * 2);
+      ctx.arc(x, y, rad * 1.1, 0, Math.PI * 2);
       ctx.fill();
-      ctx.strokeStyle = line;
-      ctx.lineWidth = R * 0.09;
-      for (let k = 0; k < 4; k++) {
-        ctx.beginPath();
-        ctx.arc(x, y, R * (0.95 - k * 0.24), Math.PI, Math.PI * 2);
-        ctx.stroke();
-      }
     }
   }
   return c;
 }
 
 export function furoshikiTexture(): THREE.CanvasTexture {
-  const c = seigaihaCanvas('#2b4c86', 'rgba(255,255,255,0.78)', 32, 256);
+  const c = mameCanvas('#2b4c86', 'rgba(250,247,238,1)', 256, 4);
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;
   t.wrapS = t.wrapT = THREE.RepeatWrapping;

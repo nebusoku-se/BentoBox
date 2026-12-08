@@ -8,7 +8,7 @@ import { BOXES } from './boxes';
 import { FOODS, FOOD_BY_ID } from './foods';
 import type { api as Api } from './main';
 import { FONT, FONT_DISPLAY, waitFonts } from './fontwait';
-import { seigaihaCanvas } from './textures';
+import { mameCanvas } from './textures';
 import { makeAtlas } from './thumbs';
 
 /** OGP 画像（1200×630）を作る */
@@ -20,7 +20,7 @@ async function makeOgp(api: typeof Api): Promise<string> {
   c.height = 630;
   const ctx = c.getContext('2d')!;
   ctx.fillStyle = ctx.createPattern(
-    seigaihaCanvas('#27457a', 'rgba(255,255,255,0.22)', 40, 320),
+    mameCanvas('#27457a', 'rgba(255,255,255,0.2)', 240, 4),
     'repeat',
   )!;
   ctx.fillRect(0, 0, 1200, 630);

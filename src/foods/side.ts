@@ -357,34 +357,72 @@ export const SIDE: FoodDef[] = [
     pitch: 1.0,
     shapes: () => [{ kind: 'cyl', rt: 1.75, rb: 1.35, h: 1.8, seg: 10 }],
     build: () => {
-      const sticks = (seed: number, n: number) =>
+      // こんもりと山盛りに並べた細切り
+      const sticks = (seed: number, n: number, w: number) =>
         memo(`g.kinpira${seed}`, () => {
           const parts: THREE.BufferGeometry[] = [];
           let s = seed * 7919;
           const rnd = () => (s = (s * 16807) % 2147483647) / 2147483647;
           for (let i = 0; i < n; i++) {
-            const b = new THREE.BoxGeometry(0.14, 0.12, 1.5);
-            b.rotateX((rnd() - 0.5) * 0.6);
+            const b = new THREE.BoxGeometry(w, w * 0.85, 1.1 + rnd() * 0.5);
+            b.rotateX((rnd() - 0.5) * 1.0);
+            b.rotateZ((rnd() - 0.5) * 0.5);
             b.rotateY(rnd() * Math.PI);
             const a = rnd() * Math.PI * 2;
-            const r = rnd() * 1.0;
-            b.translate(Math.cos(a) * r, 0.55 + rnd() * 0.35, Math.sin(a) * r);
+            const r = Math.sqrt(rnd()) * 1.3;
+            const y = 0.55 + (1 - r / 1.45) * 0.4 + rnd() * 0.2;
+            b.translate(Math.cos(a) * r, y, Math.sin(a) * r);
             parts.push(b);
           }
           return mergeGeometries(parts);
         });
+      const base = memo('g.kinpira_base', () => {
+        const c = bumpify(
+          new THREE.SphereGeometry(1.5, 28, 10, 0, Math.PI * 2, 0, Math.PI / 2),
+          0.06,
+          4,
+          0.02,
+          3,
+        );
+        c.scale(1, 0.3, 1);
+        c.translate(0, 0.5, 0);
+        return c;
+      });
+      const sesame = memo('g.sesame', () => {
+        const parts: THREE.BufferGeometry[] = [];
+        let s = 4242;
+        const rnd = () => (s = (s * 16807) % 2147483647) / 2147483647;
+        for (let i = 0; i < 26; i++) {
+          const e = new THREE.SphereGeometry(0.06, 6, 4);
+          e.scale(1, 0.5, 0.65);
+          e.rotateY(rnd() * Math.PI);
+          const a = rnd() * Math.PI * 2;
+          const r = Math.sqrt(rnd()) * 1.1;
+          e.translate(Math.cos(a) * r, 0.62 + (1 - r / 1.45) * 0.6 + 0.12, Math.sin(a) * r);
+          parts.push(e);
+        }
+        return mergeGeometries(parts);
+      });
       return group(
         mesh(
           cupGeometry(),
           memo('m.cup_green', () => std('#bfe3a6', 0.6, { side: THREE.DoubleSide })),
         ),
         mesh(
-          sticks(1, 18),
-          memo('m.gobo', () => glossy('#6b3d1f', 0.4, 0.5)),
+          base,
+          memo('m.kinpira_base', () => std('#6e4524', 0.65)),
         ),
         mesh(
-          sticks(2, 8),
+          sticks(1, 95, 0.09),
+          memo('m.gobo', () => glossy('#6b3d1f', 0.45, 0.4)),
+        ),
+        mesh(
+          sticks(2, 32, 0.09),
           memo('m.carrot', () => std('#ef7d33', 0.5)),
+        ),
+        mesh(
+          sesame,
+          memo('m.sesame', () => std('#f3ead2', 0.6)),
         ),
       );
     },

@@ -52,8 +52,6 @@ export class Game {
   onShot: ((photo: HTMLCanvasElement) => void) | null = null;
   /** フタが閉まった瞬間（浮いたかどうか） */
   onLid: ((floating: boolean) => void) | null = null;
-  /** 記念写真を撮る直前（録画を止めるため） */
-  onBeforeCapture: (() => void) | null = null;
   /** 視点を回すドラッグが始まった／終わった */
   onCamDrag: ((active: boolean) => void) | null = null;
   private lidAnim: LidAnim | null = null;
@@ -933,7 +931,6 @@ export class Game {
         this.mode = 'result';
         this.lidAnim?.obj.removeFromParent();
         this.lidAnim = null;
-        this.onBeforeCapture?.();
         const photo = this.capture(CONFIG.photoSize.w, CONFIG.photoSize.h);
         this.onShot?.(photo);
       }

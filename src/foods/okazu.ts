@@ -325,30 +325,71 @@ export const OKAZU: FoodDef[] = [
     pitch: 1.2,
     shapes: () => [{ kind: 'cyl', rt: 0.62, rb: 0.62, h: 3.4, seg: 10, rot: RZ }],
     build: () => {
+      // x 方向の棒を、水平面内でゆるく曲げる
+      const bend = (g: THREE.BufferGeometry, R: number) => {
+        const p = g.attributes.position;
+        for (let i = 0; i < p.count; i++) {
+          const x = p.getX(i);
+          const z = p.getZ(i);
+          const th = x / R;
+          p.setX(i, (R + z) * Math.sin(th));
+          p.setZ(i, (R + z) * Math.cos(th) - R + 0.1);
+        }
+        g.computeVertexNormals();
+        return g;
+      };
       const body = memo('g.sausage', () => {
-        const c = new THREE.CapsuleGeometry(0.62, 2.2, 8, 20);
+        const c = new THREE.CapsuleGeometry(0.62, 2.2, 8, 24);
         c.rotateZ(Math.PI / 2);
-        return c;
+        const g = bumpify(c, 0.015, 7, 0.006, 4);
+        // 上側と両端に焼き色
+        const p = g.attributes.position;
+        const base = new THREE.Color('#c4553c');
+        const burnt = new THREE.Color('#8e3421');
+        const col = new THREE.Color();
+        const cols: number[] = [];
+        for (let i = 0; i < p.count; i++) {
+          const top = Math.max(0, p.getY(i) / 0.62);
+          const end = Math.max(0, (Math.abs(p.getX(i)) - 1.1) / 0.62);
+          col.copy(base).lerp(burnt, Math.min(1, top * top * 0.55 + end * 0.6));
+          cols.push(col.r, col.g, col.b);
+        }
+        g.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3));
+        return bend(g, 7);
       });
-      const cut = memo('g.sausage_cut', () => {
-        const t = new THREE.TorusGeometry(0.6, 0.06, 6, 20, Math.PI);
-        t.rotateY(Math.PI / 2);
-        t.rotateZ(0.35);
-        return t;
+      const cuts = memo('g.sausage_cut', () => {
+        const parts: THREE.BufferGeometry[] = [];
+        for (const x of [-0.75, 0, 0.75]) {
+          const t = new THREE.TorusGeometry(0.6, 0.075, 6, 20, Math.PI * 0.75);
+          t.rotateZ(Math.PI * 0.1);
+          t.rotateY(Math.PI / 2);
+          t.rotateZ(0.4);
+          t.translate(x, 0, 0);
+          parts.push(t);
+        }
+        return bend(mergeGeometries(parts), 7);
       });
-      const g = group(
+      return group(
         mesh(
           body,
-          memo('m.sausage', () => glossy('#c2452f', 0.35, 0.8)),
+          memo(
+            'm.sausage',
+            () =>
+              new THREE.MeshPhysicalMaterial({
+                color: '#ffffff',
+                vertexColors: true,
+                roughness: 0.55,
+                metalness: 0,
+                clearcoat: 0.15,
+                clearcoatRoughness: 0.5,
+              }),
+          ),
+        ),
+        mesh(
+          cuts,
+          memo('m.sausage_cut', () => std('#efa08c', 0.65)),
         ),
       );
-      const cm = memo('m.sausage_cut', () => std('#7a2418', 0.5));
-      for (const x of [-0.8, 0, 0.8]) {
-        const m = new THREE.Mesh(cut, cm);
-        m.position.x = x;
-        g.add(m);
-      }
-      return g;
     },
   },
   {

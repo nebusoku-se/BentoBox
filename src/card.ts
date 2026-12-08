@@ -1,11 +1,11 @@
 import type { ScoreResult } from './scoring';
 import { FONT, FONT_DISPLAY } from './fontwait';
-import { seigaihaCanvas } from './textures';
+import { mameCanvas } from './textures';
 
 let patternCache: HTMLCanvasElement | null = null;
-/** カード背景の青海波（演出で何度も描き直すので一度だけ作る） */
+/** カード背景の豆絞り（演出で何度も描き直すので一度だけ作る） */
 function cardPattern(): HTMLCanvasElement {
-  return (patternCache ??= seigaihaCanvas('#27457a', 'rgba(255,255,255,0.22)', 40, 320));
+  return (patternCache ??= mameCanvas('#27457a', 'rgba(255,255,255,0.2)', 240, 4));
 }
 
 export const GAME_TITLE = 'ぽこぽこ弁当';
@@ -63,7 +63,7 @@ export function buildCard(
   c.height = H;
   const ctx = c.getContext('2d')!;
 
-  // 背景：藍の青海波（お弁当包み）
+  // 背景：藍の豆絞り（お弁当包み）
   ctx.fillStyle = ctx.createPattern(cardPattern(), 'repeat')!;
   ctx.fillRect(0, 0, W, H);
 

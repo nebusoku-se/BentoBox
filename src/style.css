@@ -481,8 +481,8 @@ svg {
 
 #card-wrap canvas {
   max-width: 100%;
-  max-height: calc(100vh - 340px);
-  max-height: calc(100dvh - 340px);
+  max-height: calc(100vh - 290px);
+  max-height: calc(100dvh - 290px);
   height: auto;
   border-radius: 18px;
   box-shadow: 0 10px 30px rgba(0, 0, 0, 0.25);
@@ -1073,8 +1073,9 @@ body {
   max-width: none;
   border-radius: 0 0 18px 18px;
   background-color: var(--ai);
-  background-image: var(--seigaiha);
-  background-size: 96px;
+  background-image:
+    repeating-linear-gradient(0deg, rgba(255, 255, 255, 0.025) 0 1px, transparent 1px 3px),
+    repeating-linear-gradient(90deg, rgba(0, 0, 0, 0.04) 0 1px, transparent 1px 3px);
   box-shadow: 0 4px 0 var(--ai-dark);
   height: 70px;
   padding: 0 10px;
@@ -1318,4 +1319,15 @@ body {
 
 #hint.cam {
   color: var(--shu);
+}
+
+/* のれんのふちの白いステッチ */
+.topbar::after {
+  content: '';
+  position: absolute;
+  left: 14px;
+  right: 14px;
+  bottom: 7px;
+  border-bottom: 2px dashed rgba(255, 255, 255, 0.45);
+  pointer-events: none;
 }

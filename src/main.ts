@@ -11,20 +11,12 @@ import { waitFonts } from './fontwait';
 import * as sfx from './audio';
 import { persist, save } from './store';
 import { CONFIG } from './config';
-import { seigaihaCanvas } from './textures';
 import { $, replayClass, toast } from './ui/dom';
-import { downloadBlob, shareFile } from './ui/share';
-import { CanvasRecorder } from './ui/recorder';
+import { downloadBlob } from './ui/share';
 import { initBook, refreshBookLabel } from './ui/book';
 import { showCardAnimated } from './ui/cardAnim';
 
 void import('./fonts');
-
-// UI 用の青海波（のれんの柄）
-document.documentElement.style.setProperty(
-  '--seigaiha',
-  `url(${seigaihaCanvas('#27457a', 'rgba(255,255,255,0.16)', 32, 256).toDataURL()})`,
-);
 
 const canvas = $<HTMLCanvasElement>('c');
 const game = new Game(canvas);
@@ -379,35 +371,9 @@ window.addEventListener('keydown', (e) => {
   }
 });
 
-// ---------- 録画（フタが閉まるところ） ----------
-
-const recorder = new CanvasRecorder();
-let videoBlob: Blob | null = null;
-
-function startRecording(): void {
-  videoBlob = null;
-  $<HTMLButtonElement>('save-video').disabled = true;
-  recorder.start(canvas, (v) => {
-    videoBlob = v;
-    $<HTMLButtonElement>('save-video').disabled = !v;
-  });
-}
-
-game.onBeforeCapture = () => recorder.stop();
-
-$('save-video').addEventListener('click', async () => {
-  if (!videoBlob) return;
-  const ext = videoBlob.type.includes('mp4') ? 'mp4' : 'webm';
-  const file = new File([videoBlob], `bento.${ext}`, { type: videoBlob.type });
-  if ((await shareFile(file, shareText())) === 'unsupported') {
-    downloadBlob(file, `bento-${Date.now()}.${ext}`);
-  }
-});
-
 function finish(): void {
   setPush(false);
   if (!game.finish()) return;
-  startRecording();
   for (const b of foodBtns.values()) b.classList.remove('on');
   $('hud').classList.add('hidden');
   updateInsets();
@@ -479,20 +445,6 @@ async function getBlob(): Promise<Blob | null> {
 $('save').addEventListener('click', async () => {
   const b = await getBlob();
   if (b) downloadBlob(b, `bento-${Date.now()}.jpg`);
-});
-
-$('share').addEventListener('click', async () => {
-  const b = await getBlob();
-  if (!b) return;
-  const file = new File([b], 'bento.jpg', { type: 'image/jpeg' });
-  if ((await shareFile(file, shareText(), pageUrl())) === 'shared') return;
-  // ファイルは送れないが、文章とリンクなら送れる環境
-  try {
-    if (navigator.share) await navigator.share({ text: shareText(), url: pageUrl() });
-    else toast('この環境ではシェアできません。画像を保存してね');
-  } catch {
-    // キャンセル
-  }
 });
 
 $('post-x').addEventListener('click', () => {

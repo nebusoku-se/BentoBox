@@ -3,6 +3,84 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { memo, std, glossy, mesh, group, bumpify, starShape, puckGeo, type FoodDef } from './kit';
 
+/**
+ * うさぎりんご：りんごの輪郭を回したくし切り。
+ * 皮は V 字にむいて、両側に耳の形を残す。断面は果肉色。
+ */
+function usagiGeo(): {
+  skin: THREE.BufferGeometry;
+  flesh: THREE.BufferGeometry;
+  half: [number, number, number];
+} {
+  return memo('g.usagi', () => {
+    const prof = new THREE.SplineCurve(
+      [
+        [0.02, -1.15],
+        [0.6, -1.2],
+        [1.3, -0.95],
+        [1.68, -0.3],
+        [1.7, 0.25],
+        [1.45, 0.85],
+        [0.9, 1.15],
+        [0.35, 1.05],
+        [0.02, 0.92],
+      ].map(([r, y]) => new THREE.Vector2(r, y)),
+    ).getPoints(64);
+    const SECTOR = 1.0;
+    const skin = new THREE.LatheGeometry(prof, 44, -SECTOR / 2, SECTOR);
+    const p = skin.attributes.position;
+    const red = new THREE.Color('#d42d36');
+    const dark = new THREE.Color('#9e1b27');
+    const flesh = new THREE.Color('#f8efc6');
+    const c = new THREE.Color();
+    const cols: number[] = [];
+    for (let i = 0; i < p.count; i++) {
+      const u = Math.atan2(p.getX(i), p.getZ(i)) / (SECTOR / 2); // -1..1
+      const t = (p.getY(i) + 1.2) / 2.35; // 0（下）..1（上）
+      // 上に向かって開く V 字の部分だけ皮をむく → 両側の赤い細い帯が耳になる
+      const peeled = t > 0.3 && Math.abs(u) < (t - 0.3) * 1.35;
+      if (peeled) c.copy(flesh);
+      else c.copy(red).lerp(dark, Math.max(0, 0.6 - t) * 0.5);
+      cols.push(c.r, c.g, c.b);
+    }
+    skin.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3));
+
+    // くし切りの 2 つの断面
+    const shape = new THREE.Shape([
+      new THREE.Vector2(0, prof[0].y),
+      ...prof,
+      new THREE.Vector2(0, prof[prof.length - 1].y),
+    ]);
+    const faces: THREE.BufferGeometry[] = [];
+    for (const phi of [-SECTOR / 2, SECTOR / 2]) {
+      const f = new THREE.ShapeGeometry(shape, 24);
+      f.rotateY(phi - Math.PI / 2);
+      faces.push(f.toNonIndexed());
+    }
+    const fl = mergeGeometries(faces);
+
+    // 断面を上にして寝かせる（上から見て、果肉の断面のふちに赤い皮と耳が見える）
+    for (const g of [skin, fl]) {
+      g.rotateY(-SECTOR / 2);
+      g.rotateZ(Math.PI / 2);
+    }
+    skin.computeBoundingBox();
+    const bb = skin.boundingBox!;
+    const cx = (bb.min.x + bb.max.x) / 2;
+    const cy = (bb.min.y + bb.max.y) / 2;
+    const cz = (bb.min.z + bb.max.z) / 2;
+    skin.translate(-cx, -cy, -cz);
+    fl.translate(-cx, -cy, -cz);
+    skin.computeVertexNormals();
+    const half: [number, number, number] = [
+      ((bb.max.x - bb.min.x) / 2) * 0.9,
+      ((bb.max.y - bb.min.y) / 2) * 0.9,
+      ((bb.max.z - bb.min.z) / 2) * 0.92,
+    ];
+    return { skin, flesh: fl, half };
+  });
+}
+
 export const EXTRA: FoodDef[] = [
   {
     id: 'ume',
@@ -94,74 +172,38 @@ export const EXTRA: FoodDef[] = [
     short: 'りんご',
     category: 'アクセント',
     nutri: { veg: 0.2 },
-    colors: { red: 0.5, white: 0.5 },
+    colors: { red: 0.4, white: 0.6 },
     amount: 0.4,
     edible: true,
     mass: 0.4,
     pitch: 1.2,
     shapes: () => {
-      const pts: [number, number][] = [];
-      for (let i = 0; i <= 8; i++) {
-        const a = (i / 8) * Math.PI;
-        pts.push([Math.cos(a) * 1.55, Math.sin(a) * 1.55 - 0.8]);
-      }
-      return [{ kind: 'prism', pts, depth: 1.1 }];
+      const { half } = usagiGeo();
+      return [{ kind: 'box', half }];
     },
     build: () => {
-      const semi = (r: number) => {
-        const s = new THREE.Shape();
-        s.moveTo(r, 0);
-        s.absarc(0, 0, r, 0, Math.PI, false);
-        s.lineTo(r, 0);
-        return s;
-      };
-      const skin = memo('g.usagi', () => {
-        const e = new THREE.ExtrudeGeometry(semi(1.5), {
-          depth: 0.9,
-          bevelEnabled: true,
-          bevelThickness: 0.08,
-          bevelSize: 0.06,
-          bevelSegments: 2,
-          curveSegments: 24,
-        });
-        e.translate(0, -0.8, -0.45);
-        return e;
-      });
-      const flesh = memo('g.usagi_flesh', () => {
-        const parts: THREE.BufferGeometry[] = [];
-        for (const z of [-0.54, 0.54]) {
-          const f = new THREE.ShapeGeometry(semi(1.3), 24);
-          if (z < 0) f.rotateY(Math.PI);
-          f.translate(0, -0.8, z);
-          parts.push(f);
-        }
-        return mergeGeometries(parts);
-      });
-      const ear = memo('g.usagi_ear', () => {
-        const s = new THREE.Shape();
-        s.moveTo(-0.22, 0);
-        s.lineTo(0.22, 0);
-        s.lineTo(0, 0.9);
-        s.closePath();
-        const e = new THREE.ExtrudeGeometry(s, { depth: 0.12, bevelEnabled: false });
-        e.translate(0, 0, -0.06);
-        return e;
-      });
-      const red = memo('m.usagi', () => glossy('#d9283a', 0.35, 0.7));
-      const g = group(
-        mesh(skin, red),
+      const { skin, flesh } = usagiGeo();
+      return group(
+        mesh(
+          skin,
+          memo(
+            'm.usagi_skin',
+            () =>
+              new THREE.MeshPhysicalMaterial({
+                color: '#ffffff',
+                vertexColors: true,
+                roughness: 0.35,
+                metalness: 0,
+                clearcoat: 0.6,
+                clearcoatRoughness: 0.25,
+              }),
+          ),
+        ),
         mesh(
           flesh,
-          memo('m.apple', () => std('#f7efc8', 0.5)),
+          memo('m.apple', () => std('#f8efc6', 0.6, { side: THREE.DoubleSide })),
         ),
       );
-      for (const s of [-1, 1]) {
-        const e = mesh(ear, red);
-        e.position.set(s * 0.32, 0.62, -0.15);
-        e.rotation.set(-0.5, 0, s * -0.15);
-        g.add(e);
-      }
-      return g;
     },
   },
   {
@@ -180,59 +222,51 @@ export const EXTRA: FoodDef[] = [
       const g = memo('g.ichigo', () => {
         const curve = new THREE.SplineCurve(
           [
-            [0.01, -1.25],
-            [0.25, -1.05],
-            [0.5, -0.7],
-            [0.72, -0.25],
-            [0.8, 0.15],
-            [0.7, 0.42],
-            [0.35, 0.55],
-            [0.01, 0.56],
+            [0.01, -1.2],
+            [0.3, -1.0],
+            [0.55, -0.65],
+            [0.75, -0.2],
+            [0.82, 0.18],
+            [0.7, 0.45],
+            [0.35, 0.56],
+            [0.01, 0.57],
           ].map(([r, y]) => new THREE.Vector2(r, y)),
         );
-        return bumpify(new THREE.LatheGeometry(curve.getPoints(28), 28), 0.025, 9, 0.01, 5);
+        return bumpify(new THREE.LatheGeometry(curve.getPoints(28), 32), 0.02, 6, 0.004, 5);
       });
       const calyx = memo('g.ichigo_calyx', () => {
-        const s = new THREE.ExtrudeGeometry(starShape(6, 0.55, 0.2), {
-          depth: 0.05,
-          bevelEnabled: false,
+        const s = new THREE.ExtrudeGeometry(starShape(7, 0.72, 0.22), {
+          depth: 0.06,
+          bevelEnabled: true,
+          bevelThickness: 0.02,
+          bevelSize: 0.02,
+          bevelSegments: 1,
         });
         s.rotateX(-Math.PI / 2);
-        s.translate(0, 0.55, 0);
+        // 葉先を少し垂らす
+        const p = s.attributes.position;
+        for (let i = 0; i < p.count; i++) {
+          const r = Math.hypot(p.getX(i), p.getZ(i));
+          p.setY(i, p.getY(i) - r * r * 0.18);
+        }
+        s.computeVertexNormals();
+        s.translate(0, 0.6, 0);
         return s;
       });
-      // つぶつぶ（表面の頂点からまばらに拾う）
-      const seeds = memo('g.ichigo_seeds', () => {
-        const parts: THREE.BufferGeometry[] = [];
-        const p = g.attributes.position;
-        const n = g.attributes.normal;
-        for (let i = 0; i < p.count; i += 9) {
-          const y = p.getY(i);
-          if (y < -1.0 || y > 0.35) continue;
-          const s = new THREE.SphereGeometry(0.045, 6, 4);
-          s.scale(1, 1.6, 1);
-          s.translate(
-            p.getX(i) + n.getX(i) * 0.02,
-            y + n.getY(i) * 0.02,
-            p.getZ(i) + n.getZ(i) * 0.02,
-          );
-          parts.push(s);
-        }
-        return mergeGeometries(parts);
+      const stem = memo('g.ichigo_stem', () => {
+        const c = new THREE.CylinderGeometry(0.05, 0.07, 0.35, 8);
+        c.rotateZ(0.25);
+        c.translate(0.03, 0.78, 0);
+        return c;
       });
+      const green = memo('m.calyx', () => std('#2e8b3e', 0.45));
       return group(
         mesh(
           g,
           memo('m.ichigo', () => glossy('#e3262f', 0.3, 0.9)),
         ),
-        mesh(
-          seeds,
-          memo('m.seed', () => std('#f6d24a', 0.5)),
-        ),
-        mesh(
-          calyx,
-          memo('m.calyx', () => std('#2e8b3e', 0.45)),
-        ),
+        mesh(calyx, green),
+        mesh(stem, green),
       );
     },
   },

@@ -148,12 +148,24 @@ export const STAPLE: FoodDef[] = [
     shapes: () => [{ kind: 'cyl', rt: 1.2, rb: 1.2, h: 3.7, seg: 12, rot: RZ }],
     build: () => {
       const g = memo('g.tawara', () => {
-        const b = puckGeo(1.22, 3.8, 0.3, 48);
+        // 胴の部分にも頂点が細かく並ぶカプセル形（粗いと海苔の下の押さえが効かない）
+        const b = new THREE.CapsuleGeometry(1.2, 1.4, 10, 40, 14);
         b.rotateZ(Math.PI / 2);
-        return riceify(b);
+        const r = riceify(b);
+        // 海苔を巻く所だけ、ご飯のでこぼこを内側に収める（海苔からはみ出して見えないように）
+        const p = r.attributes.position;
+        for (let i = 0; i < p.count; i++) {
+          if (Math.abs(p.getX(i)) > 0.82) continue;
+          const y = p.getY(i);
+          const z = p.getZ(i);
+          const d = Math.hypot(y, z);
+          if (d > 1.16) p.setXYZ(i, p.getX(i), (y / d) * 1.16, (z / d) * 1.16);
+        }
+        r.computeVertexNormals();
+        return r;
       });
       const band = memo('g.tawara_nori', () => {
-        const c = new THREE.CylinderGeometry(1.27, 1.27, 1.5, 36, 1, true);
+        const c = new THREE.CylinderGeometry(1.23, 1.23, 1.5, 40, 1, true);
         c.rotateZ(Math.PI / 2);
         return c;
       });
@@ -161,7 +173,7 @@ export const STAPLE: FoodDef[] = [
         mesh(g, riceMat()),
         mesh(
           band,
-          memo('m.nori2', () => std('#1f2a22', 0.55, { side: THREE.DoubleSide })),
+          memo('m.nori2', () => std('#1f2a22', 0.6, { side: THREE.DoubleSide })),
         ),
       );
     },
