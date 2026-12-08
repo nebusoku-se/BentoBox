@@ -1,3 +1,4 @@
+import * as THREE from 'three';
 import './style.css';
 import { Game } from './game';
 import { BOXES } from './boxes';
@@ -24,7 +25,22 @@ const game = new Game(canvas);
 // ---------- 共通 ----------
 
 sfx.setSound(save.sound);
-document.addEventListener('pointerdown', () => sfx.initAudio(), { capture: true });
+let isMouse = false;
+document.addEventListener(
+  'pointerdown',
+  (e) => {
+    isMouse = e.pointerType === 'mouse';
+    sfx.initAudio();
+  },
+  { capture: true },
+);
+document.addEventListener(
+  'pointermove',
+  (e) => {
+    if (e.pointerType === 'mouse') isMouse = true;
+  },
+  { capture: true },
+);
 
 function updateInsets(): void {
   const h = window.innerHeight;
@@ -123,8 +139,12 @@ function startPlay(): void {
   game.startPlay();
   const banner = $('theme-banner');
   banner.classList.toggle('hidden', !theme);
-  if (theme) banner.innerHTML = `<b>お題</b>${theme.name}<small>${theme.hint}</small>`;
+  if (theme) {
+    banner.innerHTML = `<b>お題</b>${theme.name}<small>${theme.hint}</small>`;
+    banner.classList.remove('clear');
+  }
   knownCombos = new Set();
+  comboQueue.length = 0;
   updateInsets();
   updateHud();
   setHint('下のトレイから食材を選んでね');
@@ -145,11 +165,17 @@ function toTitle(): void {
 const tray = $('tray');
 const foodBtns = new Map<string, HTMLButtonElement>();
 
-// 押し込みツール（いつでも押せる丸ボタン）
+// 押し込みツール・視点リセット
 const pushBtn = $<HTMLButtonElement>('push');
 pushBtn.addEventListener('click', () => {
   sfx.initAudio();
   setPush(!game.pushMode);
+});
+$('cam-reset').addEventListener('click', () => {
+  sfx.initAudio();
+  sfx.click();
+  game.resetCamera();
+  $('cam-reset').classList.add('hidden');
 });
 
 function setPush(on: boolean): void {
@@ -158,9 +184,9 @@ function setPush(on: boolean): void {
   pushBtn.classList.toggle('on', on);
   if (on) {
     sfx.select();
-    setHint('食材を長押しでぎゅっ。押したまま動かせる');
+    setHint('食材を長押しでぎゅっ／下へドラッグで取り除く');
   } else if (game.mode === 'play' && !game.selected) {
-    setHint('箱の外をなぞると視点が回る');
+    setHint(isMouse ? '箱の外をドラッグすると視点が回る' : '箱の外をなぞると視点が回る');
   }
 }
 
@@ -254,6 +280,7 @@ function setHint(msg: string): void {
 game.onCamDrag = (active) => {
   $('hint').textContent = active ? '視点を回転中' : hintText;
   $('hint').classList.toggle('cam', active);
+  $('cam-reset').classList.toggle('hidden', !game.isCameraMoved);
 };
 
 function selectFood(def: FoodDef | null): void {
@@ -262,9 +289,13 @@ function selectFood(def: FoodDef | null): void {
   for (const [id, b] of foodBtns) b.classList.toggle('on', id === def?.id);
   if (def) {
     sfx.select();
-    setHint(`${def.name}：タップで置く／箱の外をなぞると視点が回る`);
+    setHint(
+      isMouse
+        ? `${def.name}：クリックで置く／右クリック・Rで回転／箱の外で視点回転`
+        : `${def.name}：タップで置く／箱の外をなぞると視点が回る`,
+    );
   } else if (game.mode === 'play' && !game.pushMode) {
-    setHint('箱の外をなぞると視点が回る');
+    setHint(isMouse ? '箱の外をドラッグすると視点が回る' : '箱の外をなぞると視点が回る');
   }
   updateHud();
 }
@@ -274,47 +305,90 @@ function updateHud(): void {
   const c = $('count');
   c.textContent = `${n}/${CONFIG.maxFoods}`;
   c.classList.toggle('full', game.full);
-  $<HTMLButtonElement>('finish').disabled = n === 0;
   $<HTMLButtonElement>('rotate').disabled = !game.selected;
   $<HTMLButtonElement>('tilt').disabled = !game.selected;
   $('rotate').querySelector('span')!.textContent = `回転 ${game.rotationDeg}°`;
   $('tilt').classList.toggle('on', game.isTilted);
+  $('cam-reset').classList.toggle('hidden', game.mode !== 'play' || !game.isCameraMoved);
 
   // 5色のチップ
   const defs = game.placed.map((p) => p.def);
   const shares = colorShares(defs);
-  for (const c of COLORS) $(`dot-${c}`).classList.toggle('on', shares[c] >= 0.05);
+  for (const col of COLORS) $(`dot-${col}`).classList.toggle('on', shares[col] >= 0.05);
 
-  // コンボが新しく成立したら知らせる
+  // 今日のお題のリアルタイム進捗
+  if (theme && game.mode === 'play') {
+    let overflow = 0;
+    for (const p of game.placed) {
+      const pos = p.body.position;
+      if (!game.bento.contains(pos.x, pos.z, 0.3)) continue;
+      if (new THREE.Box3().setFromObject(p.obj).max.y > game.bento.rimY + CONFIG.overflowMargin) {
+        overflow++;
+      }
+    }
+    const prog = theme.progress(defs, overflow);
+    const banner = $('theme-banner');
+    banner.classList.toggle('clear', prog.done);
+    const sm = banner.querySelector('small');
+    if (sm) sm.textContent = prog.text;
+  }
+
+  // コンボが新しく成立したらキューに積んで順番に知らせる
   const counts = new Map<string, number>();
   for (const d of defs) counts.set(d.id, (counts.get(d.id) ?? 0) + 1);
   const combos = new Set(findCombos(counts));
-  for (const c of combos) {
-    if (!knownCombos.has(c) && game.mode === 'play') {
-      comboPop(c);
-      break;
+  let savedNew = false;
+  for (const name of combos) {
+    if (!knownCombos.has(name) && game.mode === 'play') {
+      enqueueCombo(name);
+      if (!save.combos[name]) savedNew = true;
+      save.combos[name] = (save.combos[name] ?? 0) + 1;
     }
+  }
+  if (savedNew) {
+    persist();
+    refreshBookLabel();
   }
   knownCombos = combos;
 }
 
 let knownCombos = new Set<string>();
-function comboPop(name: string): void {
+const comboQueue: string[] = [];
+let comboBusy = false;
+
+function enqueueCombo(name: string): void {
+  comboQueue.push(name);
+  if (!comboBusy) drainCombo();
+}
+
+function drainCombo(): void {
+  const next = comboQueue.shift();
+  if (!next) {
+    comboBusy = false;
+    return;
+  }
+  comboBusy = true;
   const el = $('combo');
-  el.textContent = `${name}！`;
+  el.textContent = `${next}！`;
   el.classList.remove('go');
   void el.offsetWidth;
   el.classList.add('go');
   sfx.combo();
+  game.burstCombo();
+  setTimeout(drainCombo, 1450);
 }
 
-// 置くのをやめる領域（下のトレイ）
+// 置くのをやめる／取り除く領域（下のトレイ）
 game.cancelRect = () => document.querySelector('.bottombar')?.getBoundingClientRect() ?? null;
+let dragCancelMode: 'drag' | 'push' = 'drag';
 game.onPlaceDrag = (state) => {
   const z = $('cancel-zone');
+  if (state === 'drag' || state === 'push') dragCancelMode = state;
+  z.textContent = dragCancelMode === 'push' ? 'ここで離すと取り除く' : 'ここで離すと取りやめ';
   z.classList.toggle('show', state !== 'none');
   z.classList.toggle('hot', state === 'cancel');
 };
+game.onRemove = () => toast('取り除いた', 1000);
 
 let lastCount = 0;
 game.onChange = () => {
@@ -404,8 +478,13 @@ game.onShot = (photo) => {
     });
     const prev = save.best[boxDef.id] ?? 0;
     const extra: string[] = [];
-    if (themeResult) extra.push(cleared ? 'お題クリア！' : `お題失敗…（${theme!.hint}）`);
-    if (result.combos.length) extra.push(`コンボ：${result.combos.join('・')}`);
+    if (themeResult) extra.push(cleared ? 'お題クリア！' : `お題おしい！（${theme!.hint}）`);
+    if (result.combos.length) {
+      extra.push(`コンボ：${result.combos.join('・')}`);
+      for (const cname of result.combos) {
+        if (!save.combos[cname]) save.combos[cname] = 1;
+      }
+    }
     const key = bookKey(result.title);
     if (!save.book[key]) extra.push('図鑑に新しく登録！');
     save.book[key] = (save.book[key] ?? 0) + 1;
@@ -428,9 +507,9 @@ game.onShot = (photo) => {
 function shareText(): string {
   const r = lastResult!;
   const t = themeResult
-    ? `${themeResult.date}のお題「${themeResult.name}」${themeResult.cleared ? 'クリア！' : '失敗…'}\n`
+    ? `${themeResult.date}のお題「${themeResult.name}」${themeResult.cleared ? 'クリア！' : 'おしい！'}\n`
     : '';
-  return `${t}『${r.title}』${r.total}点のお弁当ができました！ ${HASHTAG}`;
+  return `${t}🍱『${r.title}』${r.total}点！\n「${r.comment}」\n${HASHTAG}`;
 }
 
 function pageUrl(): string {

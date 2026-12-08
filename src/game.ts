@@ -8,6 +8,7 @@ import * as sfx from './audio';
 import type { ScoreInput } from './scoring';
 import { measureBento } from './measure';
 import { animateLid, LID_TOTAL, type LidAnim } from './lid';
+import { Fx } from './fx';
 
 export type Mode = 'title' | 'play' | 'shoot' | 'result';
 
@@ -57,8 +58,10 @@ export class Game {
   private lidAnim: LidAnim | null = null;
   /** ここで指を離すと置くのをやめる領域（画面座標） */
   cancelRect: (() => DOMRect | null) | null = null;
-  /** 配置ドラッグの状態が変わったとき */
-  onPlaceDrag: ((state: 'none' | 'drag' | 'cancel') => void) | null = null;
+  /** 配置・押し込みドラッグの状態が変わったとき */
+  onPlaceDrag: ((state: 'none' | 'drag' | 'push' | 'cancel') => void) | null = null;
+  /** 押し込みから取り除いたとき */
+  onRemove: (() => void) | null = null;
 
   private ghost: THREE.Object3D | null = null;
   private ghostBaseY = 0;
@@ -88,11 +91,13 @@ export class Game {
   private landingY = 0;
   private guide = new THREE.Group();
   private landingMat = new THREE.MeshBasicMaterial({
-    color: '#3f6fc0',
+    color: '#e8915a',
     transparent: true,
     opacity: 0.38,
     depthWrite: false,
   });
+  private guideDotMat = new THREE.MeshBasicMaterial({ color: '#e8915a' });
+  private fx = new Fx();
   private foodMat = new CANNON.Material('food');
   private boxMat = new CANNON.Material('box');
   /** ぎゅっで押している食材だけ滑りやすくする（強く押しつけても横に動かせるように） */
@@ -149,10 +154,10 @@ export class Game {
     this.stage.scene.add(this.marker);
 
     const dotGeo = new THREE.SphereGeometry(0.13, 8, 6);
-    const dotMat = new THREE.MeshBasicMaterial({ color: '#d9482b' });
-    for (let i = 0; i < 8; i++) this.guide.add(new THREE.Mesh(dotGeo, dotMat));
+    for (let i = 0; i < 8; i++) this.guide.add(new THREE.Mesh(dotGeo, this.guideDotMat));
     this.guide.visible = false;
     this.stage.scene.add(this.guide);
+    this.stage.scene.add(this.fx.group);
 
     // 押し込みの目印（指先の丸）
     this.pusher = new THREE.Mesh(
@@ -247,7 +252,7 @@ export class Game {
   }
 
   finish(): boolean {
-    if (this.mode !== 'play' || this.placed.length === 0) return false;
+    if (this.mode !== 'play') return false;
     this.select(null);
     this.mode = 'shoot';
     this.physicsOn = false;
@@ -423,6 +428,11 @@ export class Game {
     }
     this.landingY = top - bb.min.y;
     this.ghostBaseY = this.landingY + CONFIG.dropClearance + 2.6;
+    // フチからはみ出す高さになりそうなら着地予測を警告色に
+    const willOverflow = this.landingY + bb.max.y > this.bento.rimY + CONFIG.overflowMargin;
+    const guideColor = willOverflow ? '#e5533d' : '#e8915a';
+    this.landingMat.color.set(guideColor);
+    this.guideDotMat.color.set(guideColor);
     if (this.landing) {
       this.landing.position.set(x, this.landingY, z);
       this.landing.quaternion.copy(this.ghostTarget);
@@ -463,7 +473,11 @@ export class Game {
       const v = Math.abs(e.contact.getImpactVelocityAlongNormal());
       if (v > 1.2 && this.time - p.lastSound > 0.09) {
         p.lastSound = this.time;
-        if (this.mode !== 'title') sfx.pop(def.pitch, Math.min(1, v / 14));
+        if (this.mode !== 'title') {
+          const str = Math.min(1, v / 14);
+          sfx.pop(def.pitch, str);
+          if (v > 3.2) this.fx.pop(body.position.x, body.position.y, body.position.z, str);
+        }
       }
     });
     this.placed.push(p);
@@ -517,6 +531,14 @@ export class Game {
       if (this.drag && this.drag.id === e.pointerId) {
         if (this.drag.kind === 'push') {
           this.movePress(e);
+          const r = this.cancelRect?.();
+          this.overCancel =
+            !!r &&
+            e.clientX >= r.left &&
+            e.clientX <= r.right &&
+            e.clientY >= r.top &&
+            e.clientY <= r.bottom;
+          this.onPlaceDrag?.(this.overCancel ? 'cancel' : 'push');
         } else if (this.drag.kind === 'cam') {
           const dx = e.clientX - this.drag.x;
           const dy = e.clientY - this.drag.y;
@@ -555,7 +577,21 @@ export class Game {
       const kind = this.drag.kind;
       this.drag = null;
       if (kind === 'cam') this.onCamDrag?.(false);
-      if (kind === 'push') this.endPress();
+      if (kind === 'push') {
+        const target = this.pressed;
+        const remove = this.overCancel && e.type === 'pointerup' && !!target;
+        this.endPress(!remove);
+        if (remove && target) {
+          const idx = this.placed.indexOf(target);
+          if (idx >= 0) this.placed.splice(idx, 1);
+          this.removePlaced(target);
+          this.wakeAll();
+          sfx.undo();
+          this.onRemove?.();
+          this.onChange?.();
+        }
+        this.onPlaceDrag?.('none');
+      }
       if (kind === 'place') {
         if (this.overCancel || e.type !== 'pointerup') {
           // 取り下げ：元の位置に浮かべ直す
@@ -627,7 +663,9 @@ export class Game {
     this.pressTravel = 0;
     this.pressLast = { ...this.pressTo };
     sfx.squish();
+    this.fx.squish(p.body.position.x, p.body.position.y, p.body.position.z);
     buzz(15);
+    this.onPlaceDrag?.('push');
     return true;
   }
 
@@ -646,7 +684,7 @@ export class Game {
     if (v) this.pressTo = { x: v.x, z: v.z };
   }
 
-  private endPress(): void {
+  private endPress(playSound = true): void {
     if (this.pressed) {
       const b = this.pressed.body;
       b.material = this.foodMat;
@@ -654,7 +692,7 @@ export class Game {
       b.angularVelocity.setZero();
       b.updateMassProperties();
       this.calmUntil = this.time + 0.9;
-      sfx.squish();
+      if (playSound) sfx.squish();
     }
     this.pressed = null;
     this.pressTo = null;
@@ -708,6 +746,7 @@ export class Game {
       if (this.pressTravel > 1.3) {
         this.pressTravel = 0;
         sfx.squish();
+        this.fx.squish(b.position.x, b.position.y, b.position.z);
         buzz(8);
       }
       const top = new THREE.Box3().setFromObject(p.obj).max.y;
@@ -750,6 +789,24 @@ export class Game {
       z *= lim / l;
     }
     this.placeGhost(x, z);
+  }
+
+  /** コンボ成立時のエフェクト */
+  burstCombo(): void {
+    this.fx.combo(this.bento.rimY);
+  }
+
+  /** 視点を正面の初期角度に戻す */
+  resetCamera(): void {
+    this.camGoal.yaw = 0;
+    this.camGoal.pitch = CONFIG.cameraPitch;
+    this.updateCamGoal();
+  }
+
+  get isCameraMoved(): boolean {
+    return (
+      Math.abs(this.camGoal.yaw) > 0.08 || Math.abs(this.camGoal.pitch - CONFIG.cameraPitch) > 0.08
+    );
   }
 
   // ---------- 採点用 ----------
@@ -903,6 +960,7 @@ export class Game {
       });
     }
 
+    this.fx.update(dt);
     const k = 1 - Math.exp(-dt * 7);
     this.cam.yaw += (this.camGoal.yaw - this.cam.yaw) * k;
     this.cam.pitch += (this.camGoal.pitch - this.cam.pitch) * k;

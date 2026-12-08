@@ -1,10 +1,18 @@
 :root {
   --font: 'M PLUS Rounded 1c', 'Hiragino Maru Gothic ProN', 'Meiryo', sans-serif;
+  --display: 'Dela Gothic One', 'M PLUS Rounded 1c', 'Meiryo', sans-serif;
+  --ai: #e8915a;
+  --ai-dark: #c66d38;
+  --ai-soft: #f6e4d2;
+  --shu: #e0663d;
+  --shu-dark: #b54d27;
+  --kinari: #f7f0e1;
+  --washi: #fffaf3;
   --ink: #5a3e2b;
   --sub: #8a6f5a;
   --panel: rgba(255, 249, 241, 0.88);
-  --accent: #e8915a;
-  --accent-dark: #c66d38;
+  --accent: var(--shu);
+  --accent-dark: var(--shu-dark);
   --safe-top: env(safe-area-inset-top, 0px);
   --safe-bottom: env(safe-area-inset-bottom, 0px);
 }
@@ -358,12 +366,6 @@ svg {
   transition: transform 0.12s;
 }
 
-.food-btn img {
-  width: 64px;
-  height: 64px;
-  pointer-events: none;
-}
-
 .food-btn span {
   font-size: 10px;
   font-weight: 800;
@@ -530,17 +532,6 @@ svg {
 
 button:focus:not(:focus-visible) {
   outline: none;
-}
-
-.push-btn svg {
-  width: 40px;
-  height: 40px;
-  margin: 12px 0 10px;
-  color: var(--accent-dark);
-}
-
-.bottombar {
-  position: absolute;
 }
 
 #cancel-zone {
@@ -962,26 +953,6 @@ button:focus:not(:focus-visible) {
    テーマ：お弁当包み（配色は最初のクリーム × オレンジ）
    ====================================================================== */
 
-:root {
-  --ai: #e8915a;
-  --ai-dark: #c66d38;
-  --ai-soft: #f6e4d2;
-  --shu: #e0663d;
-  --shu-dark: #b54d27;
-  --kinari: #f7f0e1;
-  --washi: #fffaf3;
-  --ink: #5a3e2b;
-  --sub: #8a6f5a;
-  --accent: var(--shu);
-  --accent-dark: var(--shu-dark);
-  --display: 'Dela Gothic One', 'M PLUS Rounded 1c', 'Meiryo', sans-serif;
-}
-
-html,
-body {
-  background: #f1e4d4;
-}
-
 /* タイトル */
 .logo h1 {
   font-family: var(--display);
@@ -1136,6 +1107,19 @@ body {
   background: var(--shu);
 }
 
+#theme-banner.clear {
+  border-color: #3fa34d;
+  background: #f2fbf3;
+}
+
+#theme-banner.clear b {
+  background: #3fa34d;
+}
+
+#theme-banner.clear small {
+  color: #2f7d3a;
+}
+
 #theme-banner:not(.hidden) ~ #hint {
   top: calc(var(--safe-top) + 134px);
 }
@@ -1244,7 +1228,39 @@ body {
   border-radius: 22px 22px 0 0;
 }
 
-/* ぎゅっ：丸ボタン */
+/* ぎゅっ・視点リセット：丸ボタン */
+.cam-reset-fab {
+  pointer-events: auto;
+  position: absolute;
+  right: max(22px, calc(50% - 298px));
+  bottom: calc(var(--safe-bottom) + 244px);
+  width: 54px;
+  height: 54px;
+  border-radius: 50%;
+  background: var(--washi);
+  color: var(--ink);
+  border: 2px solid var(--ai);
+  box-shadow:
+    0 3px 0 var(--ai-dark),
+    0 4px 12px rgba(120, 80, 50, 0.16);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  font-size: 10px;
+  font-weight: 800;
+}
+
+.cam-reset-fab svg {
+  width: 20px;
+  height: 20px;
+}
+
+.cam-reset-fab:active {
+  transform: translateY(2px);
+  box-shadow: 0 1px 0 var(--ai-dark);
+}
+
 .push-fab {
   background: var(--ai);
   color: #fff;
@@ -1287,6 +1303,14 @@ body {
   font-family: var(--display);
   font-weight: 400;
   color: var(--ai);
+}
+
+.book-tabs {
+  display: flex;
+  background: var(--ai-soft);
+  border-radius: 12px;
+  padding: 4px;
+  gap: 4px;
 }
 
 #book-list li {

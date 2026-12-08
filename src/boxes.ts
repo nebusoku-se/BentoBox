@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import * as CANNON from 'cannon-es';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import { toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js';
 import { prism } from './foods';
 import { woodBandTexture } from './textures';
 
@@ -21,7 +22,7 @@ export interface BoxDef {
 const FLOOR = 0.6;
 const BEVEL = 0.25;
 
-function rrect(w: number, d: number, r: number, seg = 10): Pt[] {
+function rrect(w: number, d: number, r: number, seg = 20): Pt[] {
   const pts: Pt[] = [];
   const hw = w / 2 - r;
   const hd = d / 2 - r;
@@ -150,16 +151,18 @@ export function buildBento(def: BoxDef, world: CANNON.World, boxMat: CANNON.Mate
   const outer = def.outline(-def.wall);
   const wallShape = toShape(outer);
   wallShape.holes.push(new THREE.Path(toShape(def.outline(0)).getPoints().reverse()));
-  const wallGeo = new THREE.ExtrudeGeometry(wallShape, {
+  const rawWallGeo = new THREE.ExtrudeGeometry(wallShape, {
     depth: rimY - BEVEL * 2,
     bevelEnabled: true,
     bevelThickness: BEVEL,
     bevelSize: BEVEL,
-    bevelSegments: 4,
-    curveSegments: 12,
+    bevelSegments: 5,
+    curveSegments: 20,
   });
-  wallGeo.rotateX(-Math.PI / 2);
-  wallGeo.translate(0, BEVEL, 0);
+  rawWallGeo.rotateX(-Math.PI / 2);
+  rawWallGeo.translate(0, BEVEL, 0);
+  const wallGeo = toCreasedNormals(rawWallGeo, Math.PI / 5);
+  rawWallGeo.dispose();
   const wall = new THREE.Mesh(wallGeo, mat);
   wall.castShadow = wall.receiveShadow = true;
   group.add(wall);
@@ -273,16 +276,18 @@ export function disposeBento(b: Bento, world: CANNON.World): void {
 export function buildLid(def: BoxDef): THREE.Group {
   const g = new THREE.Group();
   const mat = def.material();
-  const geo = new THREE.ExtrudeGeometry(toShape(def.outline(-def.wall - 0.12)), {
+  const rawGeo = new THREE.ExtrudeGeometry(toShape(def.outline(-def.wall - 0.12)), {
     depth: 0.5,
     bevelEnabled: true,
     bevelThickness: 0.3,
     bevelSize: 0.3,
-    bevelSegments: 4,
-    curveSegments: 12,
+    bevelSegments: 5,
+    curveSegments: 20,
   });
-  geo.rotateX(-Math.PI / 2);
-  geo.translate(0, 0.3, 0);
+  rawGeo.rotateX(-Math.PI / 2);
+  rawGeo.translate(0, 0.3, 0);
+  const geo = toCreasedNormals(rawGeo, Math.PI / 5);
+  rawGeo.dispose();
   const lid = new THREE.Mesh(geo, mat);
   lid.castShadow = lid.receiveShadow = true;
   g.add(lid);

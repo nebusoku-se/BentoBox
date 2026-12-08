@@ -208,9 +208,12 @@ export function buildCard(
     ctx.fillStyle = '#f1e4d6';
     rr(ctx, 290, y, 560, 30, 15);
     ctx.fill();
-    ctx.fillStyle = col;
-    rr(ctx, 290, y, Math.max(30, (560 * v * bars) / 25), 30, 15);
-    ctx.fill();
+    const bw = (560 * v * bars) / 25;
+    if (bw > 0.5) {
+      ctx.fillStyle = col;
+      rr(ctx, 290, y, Math.max(24, bw), 30, 15);
+      ctx.fill();
+    }
     ctx.fillStyle = '#5a3e2b';
     ctx.textAlign = 'right';
     ctx.font = `800 30px ${FONT}`;

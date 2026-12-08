@@ -1,6 +1,7 @@
 // その他（アクセント・デザート）
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { strawberryTexture } from '../textures';
 import { memo, std, glossy, mesh, group, bumpify, starShape, puckGeo, type FoodDef } from './kit';
 
 /**
@@ -27,7 +28,7 @@ function usagiGeo(): {
       ].map(([r, y]) => new THREE.Vector2(r, y)),
     ).getPoints(64);
     const SECTOR = 1.0;
-    const skin = new THREE.LatheGeometry(prof, 44, -SECTOR / 2, SECTOR);
+    const skin = new THREE.LatheGeometry(prof, 64, -SECTOR / 2, SECTOR);
     const p = skin.attributes.position;
     const red = new THREE.Color('#d42d36');
     const dark = new THREE.Color('#9e1b27');
@@ -35,12 +36,22 @@ function usagiGeo(): {
     const c = new THREE.Color();
     const cols: number[] = [];
     for (let i = 0; i < p.count; i++) {
-      const u = Math.atan2(p.getX(i), p.getZ(i)) / (SECTOR / 2); // -1..1
-      const t = (p.getY(i) + 1.2) / 2.35; // 0（下）..1（上）
+      const x = p.getX(i);
+      const y = p.getY(i);
+      const z = p.getZ(i);
+      const u = Math.atan2(x, z) / (SECTOR / 2); // -1..1
+      const t = (y + 1.2) / 2.35; // 0（下）..1（上）
       // 上に向かって開く V 字の部分だけ皮をむく → 両側の赤い細い帯が耳になる
-      // V の内側ほど正、外側ほど負。境目はなめらかに混ぜる（ぱっきり塗るとギザギザになる）
       const inside = (t - 0.12) * 1.15 - Math.abs(u);
-      const k = THREE.MathUtils.smoothstep(inside, -0.035, 0.035);
+      const k = THREE.MathUtils.smoothstep(inside, -0.025, 0.025);
+      // 耳の先端（赤い皮側の上部）をわずかに外側へ反らせてうさぎの耳らしく
+      if (k < 0.35 && t > 0.55) {
+        const lift = (1 - k / 0.35) * Math.pow((t - 0.55) / 0.45, 1.6) * 0.22;
+        const r = Math.hypot(x, z);
+        if (r > 0.01) {
+          p.setXYZ(i, x + (x / r) * lift, y, z + (z / r) * lift);
+        }
+      }
       c.copy(red)
         .lerp(dark, Math.max(0, 0.5 - t) * 0.5)
         .lerp(flesh, k);
@@ -140,7 +151,19 @@ export const EXTRA: FoodDef[] = [
       return group(
         mesh(
           g,
-          memo('m.baran', () => glossy('#1fae4b', 0.25, 1)),
+          memo(
+            'm.baran',
+            () =>
+              new THREE.MeshPhysicalMaterial({
+                color: '#1fae4b',
+                roughness: 0.22,
+                metalness: 0,
+                clearcoat: 1,
+                clearcoatRoughness: 0.15,
+                transparent: true,
+                opacity: 0.82,
+              }),
+          ),
         ),
       );
     },
@@ -232,7 +255,7 @@ export const EXTRA: FoodDef[] = [
             [0.01, 0.57],
           ].map(([r, y]) => new THREE.Vector2(r, y)),
         );
-        return bumpify(new THREE.LatheGeometry(curve.getPoints(28), 32), 0.02, 6, 0.004, 5);
+        return new THREE.LatheGeometry(curve.getPoints(32), 36);
       });
       const calyx = memo('g.ichigo_calyx', () => {
         const s = new THREE.ExtrudeGeometry(starShape(7, 0.72, 0.22), {
@@ -263,7 +286,18 @@ export const EXTRA: FoodDef[] = [
       return group(
         mesh(
           g,
-          memo('m.ichigo', () => glossy('#e3262f', 0.3, 0.9)),
+          memo(
+            'm.ichigo',
+            () =>
+              new THREE.MeshPhysicalMaterial({
+                color: '#ffffff',
+                map: strawberryTexture(),
+                roughness: 0.28,
+                metalness: 0,
+                clearcoat: 0.85,
+                clearcoatRoughness: 0.15,
+              }),
+          ),
         ),
         mesh(calyx, green),
         mesh(stem, green),

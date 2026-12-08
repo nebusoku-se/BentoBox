@@ -9,7 +9,7 @@
     <meta name="theme-color" content="#f1e4d4" />
     <meta
       name="description"
-      content="好きな弁当箱に、好きなおかずをポコポコ詰めて採点されるミニチュア弁当ゲーム。"
+      content="好きな弁当箱に、好きなおかずをぽこぽこ詰めて採点されるミニチュア弁当ゲーム。"
     />
     <title>ぽこぽこ弁当</title>
     <link rel="icon" href="./favicon.svg" type="image/svg+xml" />
@@ -18,7 +18,7 @@
     <meta property="og:title" content="ぽこぽこ弁当 / BENTO BOX!" />
     <meta
       property="og:description"
-      content="好きな弁当箱に、好きなおかずをポコポコ詰めて採点されるミニチュア弁当ゲーム。"
+      content="好きな弁当箱に、好きなおかずをぽこぽこ詰めて採点されるミニチュア弁当ゲーム。"
     />
     <meta property="og:image" content="https://nebusoku-se.github.io/BentoBox/ogp.png?v=3" />
     <meta name="twitter:card" content="summary_large_image" />
@@ -97,6 +97,13 @@
       <div id="theme-banner" class="hidden"></div>
       <div id="hint"></div>
       <div id="combo"></div>
+      <button id="cam-reset" class="cam-reset-fab hidden" aria-label="視点を正面に戻す">
+        <svg viewBox="0 0 24 24">
+          <path d="M3 12a9 9 0 1 0 3-6.7L3 8" />
+          <path d="M3 3v5h5" />
+        </svg>
+        <span>正面</span>
+      </button>
       <button id="push" class="push-fab" aria-label="ぎゅっと押し込む">
         <svg viewBox="0 0 24 24">
           <path d="M12 3v11" />
@@ -149,12 +156,16 @@
       </div>
     </div>
 
-    <!-- 通り名図鑑 -->
+    <!-- 図鑑 -->
     <div id="book" class="screen hidden">
       <div class="book-inner">
         <div class="book-head">
-          <h2>通り名図鑑</h2>
+          <h2>お弁当図鑑</h2>
           <span id="book-count"></span>
+        </div>
+        <div class="book-tabs">
+          <button id="book-tab-title" class="mode-btn on">通り名</button>
+          <button id="book-tab-combo" class="mode-btn">コンボ</button>
         </div>
         <ul id="book-list"></ul>
         <button id="close-book" class="main-btn small">とじる</button>

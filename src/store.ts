@@ -5,6 +5,8 @@ interface SaveData {
   best: Record<string, number>;
   /** 図鑑：通り名ごとの獲得回数 */
   book: Record<string, number>;
+  /** 図鑑：コンボごとの発見回数 */
+  combos: Record<string, number>;
 }
 
 function load(): SaveData {
@@ -12,12 +14,17 @@ function load(): SaveData {
     const raw = localStorage.getItem(KEY);
     if (raw) {
       const d = JSON.parse(raw) as Partial<SaveData>;
-      return { sound: d.sound ?? true, best: d.best ?? {}, book: d.book ?? {} };
+      return {
+        sound: d.sound ?? true,
+        best: d.best ?? {},
+        book: d.book ?? {},
+        combos: d.combos ?? {},
+      };
     }
   } catch {
     // 壊れたデータは無視
   }
-  return { sound: true, best: {}, book: {} };
+  return { sound: true, best: {}, book: {}, combos: {} };
 }
 
 export const save: SaveData = load();

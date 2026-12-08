@@ -164,3 +164,41 @@ export function furoshikiTexture(): THREE.CanvasTexture {
   t.anisotropy = 4;
   return t;
 }
+
+/** いちごの表面（ヘタ側の淡いグラデーション＋はみ出さない種模様） */
+export function strawberryTexture(): THREE.CanvasTexture {
+  return canvasTex(512, 256, (ctx) => {
+    const grad = ctx.createLinearGradient(0, 0, 0, 256);
+    grad.addColorStop(0, '#f3b7ad');
+    grad.addColorStop(0.16, '#eb4343');
+    grad.addColorStop(0.55, '#de232d');
+    grad.addColorStop(1, '#ba1620');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, 512, 256);
+
+    // 千鳥状に小さな種を描く（UV の上がヘタ、下が先端）
+    const rows = 9;
+    const cols = 16;
+    for (let r = 1; r < rows; r++) {
+      const v = r / rows;
+      const y = v * 256;
+      const count = r >= rows - 1 ? Math.floor(cols * 0.6) : cols;
+      const offset = (r % 2) * 0.5;
+      for (let c = 0; c < count; c++) {
+        const x = (((c + offset) / count) * 512) % 512;
+        const rx = 2.6;
+        const ry = 4.2;
+        // わずかな凹みの影
+        ctx.fillStyle = 'rgba(110, 10, 18, 0.35)';
+        ctx.beginPath();
+        ctx.ellipse(x, y + 1.2, rx + 1.2, ry + 1.2, 0, 0, Math.PI * 2);
+        ctx.fill();
+        // 種の粒（淡いクリーム黄）
+        ctx.fillStyle = '#f5df9c';
+        ctx.beginPath();
+        ctx.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+  });
+}

@@ -64,12 +64,32 @@ export const OKAZU: FoodDef[] = [
       const g = memo('g.karaage', () => {
         const b = bumpify(new THREE.IcosahedronGeometry(1.5, 3), 0.26, 1.5, 0.06, 3);
         b.scale(1.15, 0.85, 1);
+        // 衣の揚げムラ（凸部や上側をこんがり濃いキツネ色に）
+        const p = b.attributes.position;
+        const light = new THREE.Color('#d88b3d');
+        const crisp = new THREE.Color('#974b1a');
+        const col = new THREE.Color();
+        const cols: number[] = [];
+        for (let i = 0; i < p.count; i++) {
+          const x = p.getX(i);
+          const y = p.getY(i);
+          const z = p.getZ(i);
+          const r = Math.hypot(x / 1.15, y / 0.85, z);
+          const bump = THREE.MathUtils.clamp((r - 1.32) / 0.42, 0, 1);
+          const top = Math.max(0, y / 1.4) * 0.25;
+          const mottle = 0.5 + 0.5 * Math.sin(x * 3.7 + z * 2.9) * Math.cos(y * 4.3);
+          col
+            .copy(light)
+            .lerp(crisp, THREE.MathUtils.clamp(bump * 0.65 + top + mottle * 0.2, 0, 1));
+          cols.push(col.r, col.g, col.b);
+        }
+        b.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3));
         return b;
       });
       return group(
         mesh(
           g,
-          memo('m.karaage', () => std('#bd6d2c', 0.72)),
+          memo('m.karaage', () => std('#ffffff', 0.72, { vertexColors: true })),
         ),
       );
     },
@@ -302,12 +322,28 @@ export const OKAZU: FoodDef[] = [
       const g = memo('g.korokke', () => {
         const b = bumpify(puckGeo(2.0, 1.7, 0.4), 0.1, 3.2, 0.07, 8);
         b.scale(1.3, 1, 1);
+        // パン粉のこんがりグラデーションと揚げムラ
+        const p = b.attributes.position;
+        const golden = new THREE.Color('#e2a54b');
+        const crisp = new THREE.Color('#b66a24');
+        const col = new THREE.Color();
+        const cols: number[] = [];
+        for (let i = 0; i < p.count; i++) {
+          const x = p.getX(i);
+          const y = p.getY(i);
+          const z = p.getZ(i);
+          const edge = THREE.MathUtils.clamp(Math.hypot(x / 2.6, z / 2.0), 0, 1);
+          const grain = 0.5 + 0.5 * Math.sin(x * 5.1 - z * 4.3) * Math.cos(y * 6.2 + x * 3.1);
+          col.copy(golden).lerp(crisp, THREE.MathUtils.clamp(edge * 0.45 + grain * 0.35, 0, 1));
+          cols.push(col.r, col.g, col.b);
+        }
+        b.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3));
         return b;
       });
       return group(
         mesh(
           g,
-          memo('m.korokke', () => std('#d38f3f', 0.82)),
+          memo('m.korokke', () => std('#ffffff', 0.8, { vertexColors: true })),
         ),
       );
     },

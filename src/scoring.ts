@@ -39,29 +39,67 @@ const COLOR_NAMES: Record<ColorTag, string> = {
 
 export const COLORS: ColorTag[] = ['white', 'brown', 'yellow', 'red', 'green'];
 
-const COMBOS: { name: string; need: string[][] }[] = [
-  { name: '日の丸コンボ', need: [RICE_IDS, ['ume']] },
-  { name: 'さっぱり揚げ物', need: [['karaage'], ['lettuce']] },
-  { name: '和定食', need: [RICE_IDS, ['salmon']] },
-  { name: 'ハンバーグ定食', need: [['rice', 'rice_s', 'rice_round', 'rice_oval'], ['hamburg']] },
-  { name: '洋食屋さん', need: [['ebi'], ['lettuce', 'tomato']] },
-  { name: '遠足の王道', need: [['onigiri', 'tawara'], ['karaage']] },
-  { name: '運動会の三種の神器', need: [['tako'], ['karaage'], ['tamago']] },
-  { name: 'イタリアン気分', need: [['meatball'], ['tomato']] },
-  { name: '彩り野菜', need: [['broccoli'], ['corn', 'tomato']] },
-  { name: '居酒屋メニュー', need: [['edamame'], ['karaage', 'sausage']] },
-  { name: 'おふくろの味', need: [['hourenso'], ['tamago', 'salmon']] },
-  { name: 'イモづくし', need: [['korokke'], ['potesara']] },
-  { name: '中華弁当', need: [RICE_IDS, ['shumai']] },
-  { name: 'キャラ弁', need: [['usagi'], ['tako']] },
-  { name: 'お花畑', need: [['ninjin'], ['broccoli', 'hourenso']] },
-  { name: 'デザート付き', need: [['usagi', 'ichigo']] },
+export const COMBOS: { name: string; hint: string; need: string[][] }[] = [
+  { name: '日の丸コンボ', hint: 'ごはんと赤い定番', need: [RICE_IDS, ['ume']] },
+  { name: 'さっぱり揚げ物', hint: '唐揚げに緑の葉を添える', need: [['karaage'], ['lettuce']] },
+  { name: '和定食', hint: 'ごはんと焼き魚', need: [RICE_IDS, ['salmon']] },
+  {
+    name: 'ハンバーグ定食',
+    hint: 'ごはんと洋食の王様',
+    need: [['rice', 'rice_s', 'rice_round', 'rice_oval'], ['hamburg']],
+  },
+  { name: '洋食屋さん', hint: 'エビフライに野菜を添える', need: [['ebi'], ['lettuce', 'tomato']] },
+  { name: '遠足の王道', hint: 'おにぎりと唐揚げ', need: [['onigiri', 'tawara'], ['karaage']] },
+  {
+    name: '運動会の三種の神器',
+    hint: 'タコさん・唐揚げ・卵焼き',
+    need: [['tako'], ['karaage'], ['tamago']],
+  },
+  { name: 'イタリアン気分', hint: 'ミートボールと赤い実', need: [['meatball'], ['tomato']] },
+  {
+    name: '彩り野菜',
+    hint: 'ブロッコリーと赤か黄の野菜',
+    need: [['broccoli'], ['corn', 'tomato']],
+  },
+  {
+    name: '居酒屋メニュー',
+    hint: '枝豆とおつまみおかず',
+    need: [['edamame'], ['karaage', 'sausage']],
+  },
+  {
+    name: 'おふくろの味',
+    hint: 'ほうれん草と定番おかず',
+    need: [['hourenso'], ['tamago', 'salmon']],
+  },
+  { name: 'イモづくし', hint: 'じゃがいも系おかずを2種', need: [['korokke'], ['potesara']] },
+  { name: '中華弁当', hint: 'ごはんと中華点心', need: [RICE_IDS, ['shumai']] },
+  { name: 'キャラ弁', hint: 'うさぎとタコさん', need: [['usagi'], ['tako']] },
+  { name: 'お花畑', hint: '花にんじんと緑の野菜', need: [['ninjin'], ['broccoli', 'hourenso']] },
+  { name: 'デザート付き', hint: 'フルーツを入れる', need: [['usagi', 'ichigo']] },
 ];
 
 /** 成立しているコンボ名 */
 export function findCombos(counts: Map<string, number>): string[] {
   const has = (id: string) => (counts.get(id) ?? 0) > 0;
   return COMBOS.filter((c) => c.need.every((alts) => alts.some(has))).map((c) => c.name);
+}
+
+/** 現在の食材から、あと1品で成立するコンボのヒントを探す */
+function suggestComboHint(counts: Map<string, number>): string {
+  const has = (id: string) => (counts.get(id) ?? 0) > 0;
+  const label = (alts: string[]) => {
+    if (alts === RICE_IDS || alts[0] === 'rice') return 'ごはん';
+    return FOOD_BY_ID.get(alts[0])?.name ?? alts[0];
+  };
+  // 既に1つ持っていて、あと1つ足りないコンボを優先
+  for (const c of COMBOS) {
+    const missing = c.need.filter((alts) => !alts.some(has));
+    const matched = c.need.filter((alts) => alts.some(has));
+    if (missing.length === 1 && matched.length >= 1) {
+      return `「${label(matched[0])}」に「${label(missing[0])}」を足すとコンボ！`;
+    }
+  }
+  return '「唐揚げ」と「レタス」など相性のいい組み合わせを探そう';
 }
 
 /** 食材リストの色の割合 */
@@ -147,7 +185,7 @@ export function scoreBento(input: ScoreInput): ScoreResult {
     let t: string;
     if (nut.veg === 0) t = '野菜がゼロ';
     else if (nut.staple === 0) t = 'ごはんがない';
-    else if (nut.main === 0) t = 'メインのおかずがない';
+    else if (nut.main === 0) t = 'おかずがない';
     else if (edible.length < 4) t = '品数が少ない';
     else if (sh.staple > 3 / 7 + 0.12) t = 'ごはんが多め';
     else if (sh.main > 2 / 7 + 0.12) t = 'おかずが多め';
@@ -162,8 +200,8 @@ export function scoreBento(input: ScoreInput): ScoreResult {
     let t = '';
     if (edible.length >= 6 && maxShare > 0.45) t = '同じ食材ばかりで飽きる';
     else if (kinds < 6) t = `種類を増やそう（今 ${kinds} 種）`;
-    else if (combos.length < 3) t = '相性のいい組み合わせ（コンボ）を探そう';
-    tips.push({ cat: 'おいしさ', text: t || 'あと少し' });
+    else if (combos.length < 3) t = suggestComboHint(counts);
+    tips.push({ cat: 'おいしさ', text: t || suggestComboHint(counts) });
   }
   if (r.color < 23 && kept.length > 0) {
     const missing = COLORS.filter((c) => shares[c] < 0.05);
@@ -227,35 +265,118 @@ interface NameCtx {
   nut: Record<NutriTag, number>;
 }
 
+function pick(list: string[]): string {
+  return list[Math.floor(Math.random() * list.length)];
+}
+
 function nameBento(c: NameCtx): [string, string] {
   const n = (id: string) => c.counts.get(id) ?? 0;
   const nt = c.nut.staple + c.nut.main + c.nut.veg;
   const all = Math.min(c.r.nutrition, c.r.taste, c.r.color, c.r.packing);
 
   if (c.edibleCount === 0 && n('baran') > 0)
-    return ['バランだけ弁当', '食べられるものが、ひとつもありません。'];
-  if (c.edibleCount === 0) return ['からっぽ弁当', 'お弁当箱を持ってきただけ。'];
-  if (c.spilled >= 3) return ['テーブルにも盛り付け弁当', 'お弁当箱の外まで料理があふれています。'];
-  if (c.overflow >= 3) return ['フタが閉まらない山盛り弁当', '欲張りすぎてフタが浮いています。'];
-  if (n('tomato') >= 10) return ['プチトマトの海', 'もはやトマト狩り。転がり落ちないように注意。'];
-  if (n('usagi') + n('ichigo') >= 5) return ['デザートが本体弁当', 'ごはんより先に食べたくなる。'];
+    return [
+      'バランだけ弁当',
+      pick([
+        '食べられるものが、ひとつもありません。',
+        '仕切りだけは完璧。あとはおかずを入れるだけ。',
+      ]),
+    ];
+  if (c.edibleCount === 0)
+    return [
+      'からっぽ弁当',
+      pick(['お弁当箱を持ってきただけ。', 'これから詰めるんですよね…？', '潔いほどの虚無。']),
+    ];
+  if (c.spilled >= 3)
+    return [
+      'テーブルにも盛り付け弁当',
+      pick(['お弁当箱の外まで料理があふれています。', 'テーブルごと食べるスタイル。豪快すぎる。']),
+    ];
+  if (c.overflow >= 3)
+    return [
+      'フタが閉まらない山盛り弁当',
+      pick(['欲張りすぎてフタが浮いています。', 'フタは飾り。あふれる愛情が止まらない。']),
+    ];
+  if (n('tomato') >= 10)
+    return [
+      'プチトマトの海',
+      pick([
+        'もはやトマト狩り。転がり落ちないように注意。',
+        '真っ赤な宝石箱。リコピンだけは満点です。',
+      ]),
+    ];
+  if (n('usagi') + n('ichigo') >= 5)
+    return [
+      'デザートが本体弁当',
+      pick(['ごはんより先に食べたくなる。', 'これはお弁当というよりフルーツ盛り合わせ。']),
+    ];
   if (c.kinds === 1 && c.edibleCount >= 3) {
     const id = [...c.counts.keys()].find((k) => k !== 'baran')!;
-    return [`${FOOD_BY_ID.get(id)?.name ?? id}だけ弁当`, '潔い。一点突破の構え。'];
+    return [
+      `${FOOD_BY_ID.get(id)?.name ?? id}だけ弁当`,
+      pick(['潔い。一点突破の構え。', '好きなものだけ食べる、大人の特権。']),
+    ];
   }
-  if (c.shares.brown >= 0.85) return ['茶色い暴力弁当', 'わんぱくすぎる！野菜の存在を忘れている。'];
-  if (all >= 20) return ['料亭も嫉妬する黄金比弁当', '見た目も栄養も完璧な芸術品！'];
-  if (n('baran') >= 4) return ['バラン職人の弁当', '仕切りへのこだわりが、すごい。'];
-  if (n('tako') >= 5) return ['タコさん大行進', '箱の中がにぎやかな水族館に。'];
-  if (nt > 0 && c.nut.staple / nt >= 0.7) return ['炭水化物の要塞', 'お米の国からやってきた。'];
-  if (c.shares.green >= 0.6) return ['草食系ヘルシー弁当', '体には良さそう。お腹は空きそう。'];
-  if (c.fill < 0.35) return ['余白の美弁当', '余白の美学…と言い張りたい。'];
+  if (c.shares.brown >= 0.85)
+    return [
+      '茶色い暴力弁当',
+      pick(['わんぱくすぎる！野菜の存在を忘れている。', '茶色はおいしいの法則を信じ抜いた結果。']),
+    ];
+  if (all >= 20)
+    return [
+      '料亭も嫉妬する黄金比弁当',
+      pick([
+        '見た目も栄養も完璧な芸術品！',
+        'フタを開けた瞬間、拍手が起きるレベル。',
+        '文句のつけようがない、伝説のひと箱。',
+      ]),
+    ];
+  if (n('baran') >= 4)
+    return [
+      'バラン職人の弁当',
+      pick(['仕切りへのこだわりが、すごい。', '区画整理の才能が開花しています。']),
+    ];
+  if (n('tako') >= 5)
+    return [
+      'タコさん大行進',
+      pick(['箱の中がにぎやかな水族館に。', '赤い足がいっぱい。楽しそうなひと箱。']),
+    ];
+  if (nt > 0 && c.nut.staple / nt >= 0.7)
+    return [
+      '炭水化物の要塞',
+      pick(['お米の国からやってきた。', '午後の眠気と引き換えに得る圧倒的満腹感。']),
+    ];
+  if (c.shares.green >= 0.6)
+    return [
+      '草食系ヘルシー弁当',
+      pick(['体には良さそう。お腹は空きそう。', '森のような爽やかさ。健康診断も安心。']),
+    ];
+  if (c.fill < 0.35)
+    return [
+      '余白の美弁当',
+      pick(['余白の美学…と言い張りたい。', '持ち運ぶと中で大移動が起きそう。']),
+    ];
   if (c.combos.includes('日の丸コンボ') && c.kinds <= 2)
-    return ['日の丸弁当', '質実剛健。昭和の香り。'];
-  if (c.total >= 85) return ['お手本のような模範弁当', 'このままお料理の本に載せられそう。'];
-  if (c.total >= 70) return ['ちゃんとしたお弁当', '毎朝これなら尊敬します。'];
-  if (c.total >= 50) return ['がんばった手作り弁当', '愛情はしっかり詰まっています。'];
-  return ['自由すぎる前衛弁当', '時代がまだ追いついていない。'];
+    return ['日の丸弁当', pick(['質実剛健。昭和の香り。', 'シンプル・イズ・ベストの極み。'])];
+  if (c.total >= 85)
+    return [
+      'お手本のような模範弁当',
+      pick(['このままお料理の本に載せられそう。', 'バランス抜群！誰に見せても誇れるお弁当。']),
+    ];
+  if (c.total >= 70)
+    return [
+      'ちゃんとしたお弁当',
+      pick(['毎朝これなら尊敬します。', 'お昼が楽しみになる、ちょうどいいひと箱。']),
+    ];
+  if (c.total >= 50)
+    return [
+      'がんばった手作り弁当',
+      pick(['愛情はしっかり詰まっています。', 'ちょっと個性的だけど、そこがまたいい。']),
+    ];
+  return [
+    '自由すぎる前衛弁当',
+    pick(['時代がまだ追いついていない。', '既成概念を打ち破るアート作品。']),
+  ];
 }
 
 /** 通り名図鑑（キー、表示名、未発見のときのヒント） */

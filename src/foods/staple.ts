@@ -13,6 +13,7 @@ import {
   riceMat,
   puckGeo,
   riceify,
+  shadeRice,
   RX,
   RZ,
   type FoodDef,
@@ -37,14 +38,18 @@ const oniGeo = () =>
     geo.computeBoundingBox();
     const cy = (geo.boundingBox!.min.y + geo.boundingBox!.max.y) / 2;
     geo.translate(0, -cy, 0);
-    return { geo: bumpify(geo, 0.05, 3, 0.035, 2), cy, bottom: geo.boundingBox!.min.y - cy };
+    return {
+      geo: shadeRice(bumpify(geo, 0.05, 3, 0.035, 2)),
+      cy,
+      bottom: geo.boundingBox!.min.y - cy,
+    };
   });
 
 export const STAPLE: FoodDef[] = [
   {
     id: 'rice',
-    name: '白米（大）',
-    short: '白米',
+    name: 'ごはん（大）',
+    short: '大ごはん',
     category: '主食',
     nutri: { staple: 1.5 },
     colors: { white: 1 },
@@ -53,27 +58,17 @@ export const STAPLE: FoodDef[] = [
     mass: 3,
     pitch: 0.7,
     shapes: () => [{ kind: 'box', half: [2.95, 1.45, 2.15] }],
-    build: () => {
-      const g = memo('g.rice', () =>
-        bumpify(
-          bumpify(denseRoundedBox(6, 3, 4.4, 0.8, 0.24), 0.07, 2.4, 0.05, 1),
-          0.045,
-          6.5,
-          0.03,
-          4,
-        ),
-      );
-      return group(
+    build: () =>
+      group(
         mesh(
-          g,
-          memo('m.rice', () => std('#fbf9f2', 0.62)),
+          memo('g.rice', () => riceify(denseRoundedBox(6, 3, 4.4, 0.8, 0.24))),
+          riceMat(),
         ),
-      );
-    },
+      ),
   },
   {
     id: 'rice_s',
-    name: '白米（小）',
+    name: 'ごはん（小）',
     short: '小ごはん',
     category: '主食',
     nutri: { staple: 0.8 },
@@ -196,10 +191,7 @@ export const STAPLE: FoodDef[] = [
     },
     build: () => {
       const { geo, bottom } = oniGeo();
-      const rice = mesh(
-        geo,
-        memo('m.rice', () => std('#fbf9f2', 0.62)),
-      );
+      const rice = mesh(geo, riceMat());
       const noriGeo = memo('g.nori', () => new RoundedBoxGeometry(2.6, 1.9, 2.72, 2, 0.08));
       const nori = mesh(
         noriGeo,

@@ -25,6 +25,11 @@ function renderEach(
 
   defs.forEach((def, i) => {
     const obj = def.build();
+    // うさぎりんごは耳の V 字が見えやすい角度に少し向ける
+    if (def.id === 'usagi') {
+      obj.rotation.y = Math.PI * 0.82;
+      obj.rotation.x = 0.25;
+    }
     scene.add(obj);
     const sphere = new THREE.Box3().setFromObject(obj).getBoundingSphere(new THREE.Sphere());
     const d = (sphere.radius / Math.sin(THREE.MathUtils.degToRad(15))) * 0.98;

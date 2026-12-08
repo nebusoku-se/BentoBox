@@ -205,7 +205,7 @@ export function cupGeometry(): THREE.BufferGeometry {
   });
 }
 
-export const riceMat = () => memo('m.rice', () => std('#fbf9f2', 0.62));
+export const riceMat = () => memo('m.rice', () => std('#ffffff', 0.6, { vertexColors: true }));
 
 /** 上面にも頂点が並ぶ角丸の円柱（でこぼこさせても上がのっぺりしない） */
 export function puckGeo(r: number, h: number, e = 0.25, seg = 52): THREE.BufferGeometry {
@@ -222,9 +222,30 @@ export function puckGeo(r: number, h: number, e = 0.25, seg = 52): THREE.BufferG
   return g;
 }
 
-/** 米粒っぽいでこぼこ */
+/** 白米に米粒っぽい淡い陰影を付ける */
+export function shadeRice(g: THREE.BufferGeometry): THREE.BufferGeometry {
+  const p = g.attributes.position;
+  const n = g.attributes.normal;
+  const hi = new THREE.Color('#fffdf8');
+  const lo = new THREE.Color('#ece4d3');
+  const c = new THREE.Color();
+  const cols: number[] = [];
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i);
+    const y = p.getY(i);
+    const z = p.getZ(i);
+    const grain = 0.5 + 0.5 * Math.sin(x * 7.2 + y * 5.8) * Math.cos(z * 7.5 - x * 4.1);
+    const up = Math.max(0, n.getY(i)) * 0.25;
+    c.copy(lo).lerp(hi, THREE.MathUtils.clamp(0.45 + grain * 0.4 + up, 0, 1));
+    cols.push(c.r, c.g, c.b);
+  }
+  g.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3));
+  return g;
+}
+
+/** 米粒っぽいでこぼこ＋淡い陰影 */
 export function riceify(g: THREE.BufferGeometry): THREE.BufferGeometry {
-  return bumpify(bumpify(g, 0.07, 2.4, 0.05, 1), 0.045, 6.5, 0.03, 4);
+  return shadeRice(bumpify(bumpify(g, 0.07, 2.4, 0.05, 1), 0.045, 6.5, 0.03, 4));
 }
 
 export const RX: [number, number, number] = [-Math.PI / 2, 0, 0];
