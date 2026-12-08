@@ -5,7 +5,9 @@ import { createStage, type Stage } from './scene';
 import { BOXES, buildBento, buildLid, disposeBento, type Bento } from './boxes';
 import { FOOD_BY_ID, makeBody, setBodyScale, type FoodDef } from './foods';
 import * as sfx from './audio';
-import type { ItemState, ScoreInput } from './scoring';
+import type { ScoreInput } from './scoring';
+import { measureBento } from './measure';
+import { animateLid, LID_TOTAL, type LidAnim } from './lid';
 
 export type Mode = 'title' | 'play' | 'shoot' | 'result';
 
@@ -47,10 +49,7 @@ export class Game {
   onLid: ((floating: boolean) => void) | null = null;
   /** 記念写真を撮る直前（録画を止めるため） */
   onBeforeCapture: (() => void) | null = null;
-  private lid: THREE.Group | null = null;
-  private lidRest = 0;
-  private lidFloat = false;
-  private lidShut = false;
+  private lidAnim: LidAnim | null = null;
   /** ここで指を離すと置くのをやめる領域（画面座標） */
   cancelRect: (() => DOMRect | null) | null = null;
   /** 配置ドラッグの状態が変わったとき */
@@ -195,12 +194,9 @@ export class Game {
   /** タイトル用の見本弁当（箱の大きさに合わせて並べる） */
   fillSample(): void {
     this.clearFoods();
-    let hx = 0;
-    let hz = 0;
-    for (const [x, z] of this.bento.inner) {
-      hx = Math.max(hx, Math.abs(x));
-      hz = Math.max(hz, Math.abs(z));
-    }
+    const { minX, maxX, minZ, maxZ } = this.bento.bounds;
+    const hx = Math.max(-minX, maxX);
+    const hz = Math.max(-minZ, maxZ);
     const plan: [string, number, number, number][] = [
       ['lettuce', 0.42, -0.5, 0],
       ['rice', -0.5, -0.3, 0],
@@ -247,12 +243,12 @@ export class Game {
       if (!this.bento.contains(c.x, c.z, 0.3)) continue;
       top = Math.max(top, new THREE.Box3().setFromObject(p.obj).max.y);
     }
-    this.lidFloat = top > this.bento.rimY + CONFIG.overflowMargin;
-    this.lidRest = this.lidFloat ? top - 0.15 : this.bento.rimY;
-    this.lidShut = false;
-    this.lid = buildLid(this.bento.def);
-    this.lid.position.y = this.lidRest + 18;
-    this.stage.scene.add(this.lid);
+    const float = top > this.bento.rimY + CONFIG.overflowMargin;
+    const rest = float ? top - 0.15 : this.bento.rimY;
+    const obj = buildLid(this.bento.def);
+    obj.position.y = rest + 18;
+    this.stage.scene.add(obj);
+    this.lidAnim = { obj, rest, float, shut: false };
     this.camGoal.yaw = SHOT.yaw;
     this.camGoal.pitch = SHOT.pitch;
     this.updateCamGoal();
@@ -568,22 +564,32 @@ export class Game {
   }
 
   /** 画面上の点の先にある物体表面 */
-  private pointerHit(e: PointerEvent): { x: number; y: number; z: number } | null {
+  /** 画面上の点から 3D 空間への光線 */
+  private pointerRay(e: PointerEvent): THREE.Ray {
     const r = this.canvas.getBoundingClientRect();
     const ndc = new THREE.Vector2(
       ((e.clientX - r.left) / r.width) * 2 - 1,
       -((e.clientY - r.top) / r.height) * 2 + 1,
     );
     this.raycaster.setFromCamera(ndc, this.stage.camera);
-    const o = this.raycaster.ray.origin;
-    const d = this.raycaster.ray.direction;
-    const hit = this.world.raycastClosest(
+    return this.raycaster.ray;
+  }
+
+  /** 光線を物理世界に当てる（当たった物と位置は this.rayResult に入る） */
+  private castRay(ray: THREE.Ray): boolean {
+    const o = ray.origin;
+    const d = ray.direction;
+    return this.world.raycastClosest(
       new CANNON.Vec3(o.x, o.y, o.z),
       new CANNON.Vec3(o.x + d.x * 300, o.y + d.y * 300, o.z + d.z * 300),
       { skipBackfaces: true },
       this.rayResult,
     );
-    if (!hit) return null;
+  }
+
+  /** 画面上の点の先にある物体表面 */
+  private pointerHit(e: PointerEvent): { x: number; y: number; z: number } | null {
+    if (!this.castRay(this.pointerRay(e))) return null;
     const h = this.rayResult.hitPointWorld;
     return { x: h.x, y: h.y, z: h.z };
   }
@@ -605,14 +611,8 @@ export class Game {
   private movePress(e: PointerEvent): void {
     const p = this.pressed;
     if (!p) return;
-    const r = this.canvas.getBoundingClientRect();
-    const ndc = new THREE.Vector2(
-      ((e.clientX - r.left) / r.width) * 2 - 1,
-      -((e.clientY - r.top) / r.height) * 2 + 1,
-    );
-    this.raycaster.setFromCamera(ndc, this.stage.camera);
     const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -p.body.position.y);
-    const v = this.raycaster.ray.intersectPlane(plane, new THREE.Vector3());
+    const v = this.pointerRay(e).intersectPlane(plane, new THREE.Vector3());
     if (v) this.pressTo = { x: v.x, z: v.z };
   }
 
@@ -674,21 +674,7 @@ export class Game {
 
   private pointerToGhost(e: PointerEvent): void {
     if (!this.ghost) return;
-    const r = this.canvas.getBoundingClientRect();
-    const ndc = new THREE.Vector2(
-      ((e.clientX - r.left) / r.width) * 2 - 1,
-      -((e.clientY - r.top) / r.height) * 2 + 1,
-    );
-    this.raycaster.setFromCamera(ndc, this.stage.camera);
-    const o = this.raycaster.ray.origin;
-    const d = this.raycaster.ray.direction;
-    const hit = this.world.raycastClosest(
-      new CANNON.Vec3(o.x, o.y, o.z),
-      new CANNON.Vec3(o.x + d.x * 300, o.y + d.y * 300, o.z + d.z * 300),
-      { skipBackfaces: true },
-      this.rayResult,
-    );
-    if (!hit) return;
+    if (!this.castRay(this.pointerRay(e))) return;
     let x = this.rayResult.hitPointWorld.x;
     let z = this.rayResult.hitPointWorld.z;
     const lim = this.bento.radius + 3;
@@ -703,55 +689,7 @@ export class Game {
   // ---------- 採点用 ----------
 
   evaluate(): ScoreInput {
-    const b = this.bento;
-    const items = this.placed.map((p) => {
-      const c = p.body.position;
-      const bb = new THREE.Box3().setFromObject(p.obj);
-      const inside = b.contains(c.x, c.z, 0.3) && c.y > b.floorTop - 0.3;
-      const state: ItemState = !inside
-        ? 'out'
-        : bb.max.y > b.rimY + CONFIG.overflowMargin
-          ? 'over'
-          : 'in';
-      return { def: p.def, state };
-    });
-    const bodies = new Map(this.placed.map((p) => [p.body, p]));
-    let minX = Infinity;
-    let maxX = -Infinity;
-    let minZ = Infinity;
-    let maxZ = -Infinity;
-    for (const [x, z] of b.inner) {
-      minX = Math.min(minX, x);
-      maxX = Math.max(maxX, x);
-      minZ = Math.min(minZ, z);
-      maxZ = Math.max(maxZ, z);
-    }
-    const depth = b.rimY - b.floorTop;
-    let sum = 0;
-    let n = 0;
-    const st = CONFIG.fillStep;
-    for (let x = minX + st / 2; x < maxX; x += st) {
-      for (let z = minZ + st / 2; z < maxZ; z += st) {
-        if (!b.contains(x, z, -0.3)) continue;
-        const hit = this.world.raycastClosest(
-          new CANNON.Vec3(x, b.rimY + 40, z),
-          new CANNON.Vec3(x, b.floorTop - 0.2, z),
-          { skipBackfaces: true },
-          this.rayResult,
-        );
-        if (hit && b.dividerBodies.has(this.rayResult.body!)) continue;
-        n++;
-        if (hit && bodies.has(this.rayResult.body!)) {
-          // 箱の深さの 55% まで埋まっていれば「ぎっしり」とみなす
-          sum += THREE.MathUtils.clamp(
-            (this.rayResult.hitPointWorld.y - b.floorTop) / (depth * 0.55),
-            0,
-            1,
-          );
-        }
-      }
-    }
-    return { items, fill: n ? sum / n : 0 };
+    return measureBento(this.world, this.bento, this.placed);
   }
 
   // ---------- カメラ ----------
@@ -905,50 +843,20 @@ export class Game {
 
     if (this.mode === 'shoot') {
       this.shootT += dt;
-      this.animateLid(this.shootT);
-      if (this.shootT > 2.3) {
+      if (this.lidAnim) {
+        animateLid(this.lidAnim, this.shootT, (floating) => {
+          sfx.lid(floating);
+          this.onLid?.(floating);
+        });
+      }
+      if (this.shootT > LID_TOTAL) {
         this.mode = 'result';
-        this.lid?.removeFromParent();
-        this.lid = null;
+        this.lidAnim?.obj.removeFromParent();
+        this.lidAnim = null;
         this.onBeforeCapture?.();
         const photo = this.capture(CONFIG.photoSize.w, CONFIG.photoSize.h);
         this.onShot?.(photo);
       }
-    }
-  }
-
-  /** フタが降りてきて閉まり、また開いて去っていく */
-  private animateLid(t: number): void {
-    const lid = this.lid;
-    if (!lid) return;
-    const DOWN = 0.55;
-    const HOLD = 1.45;
-    const UP = 2.05;
-    if (t < DOWN) {
-      const k = t / DOWN;
-      lid.position.y = this.lidRest + 18 * (1 - k * k);
-      lid.rotation.set(0, 0, 0);
-    } else if (t < HOLD) {
-      if (!this.lidShut) {
-        this.lidShut = true;
-        sfx.lid(this.lidFloat);
-        this.onLid?.(this.lidFloat);
-      }
-      const u = t - DOWN;
-      const bounce = Math.exp(-u * 9) * Math.abs(Math.sin(u * 22)) * 0.35;
-      lid.position.y = this.lidRest + bounce;
-      if (this.lidFloat) {
-        // 浮いたフタがぐらぐら
-        const w = Math.exp(-u * 1.5);
-        lid.rotation.z = Math.sin(u * 13) * 0.07 * w + 0.04;
-        lid.rotation.x = Math.cos(u * 11) * 0.05 * w;
-      }
-    } else {
-      const k = Math.min(1, (t - HOLD) / (UP - HOLD));
-      lid.position.y = this.lidRest + 22 * k * k;
-      lid.position.z = -10 * k * k;
-      lid.rotation.x = -0.6 * k;
-      if (t > UP) lid.visible = false;
     }
   }
 

@@ -116,11 +116,12 @@ export interface Bento {
   group: THREE.Group;
   bodies: CANNON.Body[];
   dividerBodies: Set<CANNON.Body>;
-  dividerMeshes: THREE.Mesh[];
   floorTop: number;
   rimY: number;
   /** 物理上の内壁 */
   inner: Pt[];
+  /** 内壁を囲む長方形 */
+  bounds: { minX: number; maxX: number; minZ: number; maxZ: number };
   radius: number;
   contains: (x: number, z: number, margin?: number) => boolean;
 }
@@ -174,7 +175,6 @@ export function buildBento(def: BoxDef, world: CANNON.World, boxMat: CANNON.Mate
 
   const bodies: CANNON.Body[] = [];
   const dividerBodies = new Set<CANNON.Body>();
-  const dividerMeshes: THREE.Mesh[] = [];
 
   // 物理：床（外形の凸多面体）
   const floorBody = new CANNON.Body({ mass: 0, material: boxMat });
@@ -226,7 +226,6 @@ export function buildBento(def: BoxDef, world: CANNON.World, boxMat: CANNON.Mate
     m.position.set(d.x, FLOOR + h / 2, d.z);
     m.castShadow = m.receiveShadow = true;
     group.add(m);
-    dividerMeshes.push(m);
     const b = new CANNON.Body({ mass: 0, material: boxMat });
     b.addShape(new CANNON.Box(new CANNON.Vec3(d.w / 2, h / 2, d.d / 2 + 0.05)));
     b.position.set(d.x, FLOOR + h / 2, d.z);
@@ -238,16 +237,23 @@ export function buildBento(def: BoxDef, world: CANNON.World, boxMat: CANNON.Mate
 
   let radius = 0;
   for (const [x, z] of outer) radius = Math.max(radius, Math.hypot(x, z));
+  const bounds = { minX: Infinity, maxX: -Infinity, minZ: Infinity, maxZ: -Infinity };
+  for (const [x, z] of inner) {
+    bounds.minX = Math.min(bounds.minX, x);
+    bounds.maxX = Math.max(bounds.maxX, x);
+    bounds.minZ = Math.min(bounds.minZ, z);
+    bounds.maxZ = Math.max(bounds.maxZ, z);
+  }
 
   return {
     def,
     group,
     bodies,
     dividerBodies,
-    dividerMeshes,
     floorTop: FLOOR,
     rimY,
     inner,
+    bounds,
     radius,
     contains: (x, z, margin = 0) => pointInPoly(def.outline(BEVEL - margin), x, z),
   };

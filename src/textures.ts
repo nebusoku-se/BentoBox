@@ -59,24 +59,6 @@ export function woodTexture(): THREE.CanvasTexture {
   });
 }
 
-export function ginghamTexture(): THREE.CanvasTexture {
-  return canvasTex(256, 256, (ctx) => {
-    ctx.fillStyle = '#fbf5ec';
-    ctx.fillRect(0, 0, 256, 256);
-    ctx.fillStyle = 'rgba(205,165,130,0.42)';
-    ctx.fillRect(0, 0, 128, 256);
-    ctx.fillRect(0, 0, 256, 128);
-    // 布目
-    const r = rng(3);
-    for (let i = 0; i < 2500; i++) {
-      ctx.fillStyle = `rgba(255,255,255,${r() * 0.18})`;
-      ctx.fillRect(r() * 256, r() * 256, 2, 1);
-      ctx.fillStyle = `rgba(120,80,50,${r() * 0.06})`;
-      ctx.fillRect(r() * 256, r() * 256, 1, 2);
-    }
-  });
-}
-
 export function spiralTexture(): THREE.CanvasTexture {
   return canvasTex(256, 256, (ctx) => {
     ctx.fillStyle = '#f9d65a';
