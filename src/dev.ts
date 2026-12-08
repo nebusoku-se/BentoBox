@@ -8,7 +8,7 @@ import { BOXES } from './boxes';
 import { FOODS, FOOD_BY_ID } from './foods';
 import type { api as Api } from './main';
 import { FONT, FONT_DISPLAY, waitFonts } from './fontwait';
-import { mameCanvas } from './textures';
+import { checkCanvas } from './textures';
 import { makeAtlas } from './thumbs';
 
 /** OGP 画像（1200×630）を作る */
@@ -20,11 +20,11 @@ async function makeOgp(api: typeof Api): Promise<string> {
   c.height = 630;
   const ctx = c.getContext('2d')!;
   ctx.fillStyle = ctx.createPattern(
-    mameCanvas('#27457a', 'rgba(255,255,255,0.2)', 240, 4),
+    checkCanvas(240, '#fbf1e4', 'rgba(232,180,140,0.32)'),
     'repeat',
   )!;
   ctx.fillRect(0, 0, 1200, 630);
-  ctx.fillStyle = '#182e55';
+  ctx.fillStyle = '#e6cdb4';
   ctx.beginPath();
   ctx.roundRect(30, 38, 680, 570, 22);
   ctx.fill();
@@ -41,13 +41,13 @@ async function makeOgp(api: typeof Api): Promise<string> {
   ctx.textAlign = 'center';
   const cx = 952;
   ctx.font = `400 78px ${FONT_DISPLAY}`;
-  ctx.fillStyle = '#d9482b';
+  ctx.fillStyle = '#e5703f';
   ctx.fillText('ぽこぽこ', cx, 235);
   ctx.fillText('弁当', cx, 325);
-  ctx.fillStyle = '#27457a';
+  ctx.fillStyle = '#b88866';
   ctx.font = `800 24px ${FONT}`;
   ctx.fillText('B E N T O   B O X !', cx, 372);
-  ctx.fillStyle = '#23304a';
+  ctx.fillStyle = '#5a3e2b';
   ctx.font = `800 24px ${FONT}`;
   ctx.fillText('ポコポコ詰めて、', cx, 425);
   ctx.fillText('100点満点で採点される', cx, 460);

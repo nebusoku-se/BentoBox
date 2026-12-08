@@ -1,11 +1,11 @@
 import type { ScoreResult } from './scoring';
 import { FONT, FONT_DISPLAY } from './fontwait';
-import { mameCanvas } from './textures';
+import { checkCanvas } from './textures';
 
 let patternCache: HTMLCanvasElement | null = null;
-/** カード背景の豆絞り（演出で何度も描き直すので一度だけ作る） */
+/** カード背景のチェック（演出で何度も描き直すので一度だけ作る） */
 function cardPattern(): HTMLCanvasElement {
-  return (patternCache ??= mameCanvas('#27457a', 'rgba(255,255,255,0.2)', 240, 4));
+  return (patternCache ??= checkCanvas(240, '#fbf1e4', 'rgba(232,180,140,0.32)'));
 }
 
 export const GAME_TITLE = 'ぽこぽこ弁当';
@@ -63,13 +63,13 @@ export function buildCard(
   c.height = H;
   const ctx = c.getContext('2d')!;
 
-  // 背景：藍の豆絞り（お弁当包み）
+  // 背景：チェック柄
   ctx.fillStyle = ctx.createPattern(cardPattern(), 'repeat')!;
   ctx.fillRect(0, 0, W, H);
 
   // 台紙（和紙）
   ctx.save();
-  ctx.fillStyle = '#182e55';
+  ctx.fillStyle = '#e6cdb4';
   rr(ctx, 28, 36, W - 56, H - 56, 22);
   ctx.fill();
   ctx.fillStyle = '#fbf8f1';
@@ -79,11 +79,11 @@ export function buildCard(
 
   // ヘッダー
   ctx.textBaseline = 'alphabetic';
-  ctx.fillStyle = '#d9482b';
+  ctx.fillStyle = '#e0784a';
   ctx.font = `400 44px ${FONT_DISPLAY}`;
   ctx.textAlign = 'left';
   ctx.fillText(GAME_TITLE, 70, 104);
-  ctx.fillStyle = '#66708a';
+  ctx.fillStyle = '#b09582';
   ctx.font = `700 28px ${FONT}`;
   ctx.textAlign = 'right';
   ctx.fillText(boxName, W - 70, 100);
@@ -179,13 +179,13 @@ export function buildCard(
   // 通り名
   let y = py + ph + 92;
   ctx.textAlign = 'center';
-  ctx.fillStyle = '#23304a';
+  ctx.fillStyle = '#5a3e2b';
   fitText(ctx, `『${r.title}』`, W - 140, 62, 400, FONT_DISPLAY);
   ctx.fillText(`『${r.title}』`, W / 2, y);
 
   // 講評
   y += 58;
-  ctx.fillStyle = '#4f5a73';
+  ctx.fillStyle = '#8a6f5a';
   ctx.font = `700 32px ${FONT}`;
   for (const line of wrap(ctx, r.comment, W - 180).slice(0, 2)) {
     ctx.fillText(line, W / 2, y);
@@ -202,16 +202,16 @@ export function buildCard(
   y = Math.max(y + 14, H - 64 - rows.length * 62 - 50);
   for (const [label, v, col] of rows) {
     ctx.textAlign = 'left';
-    ctx.fillStyle = '#23304a';
+    ctx.fillStyle = '#5a3e2b';
     ctx.font = `800 30px ${FONT}`;
     ctx.fillText(label, 110, y + 24);
-    ctx.fillStyle = '#e3e8f1';
+    ctx.fillStyle = '#f1e4d6';
     rr(ctx, 290, y, 560, 30, 15);
     ctx.fill();
     ctx.fillStyle = col;
     rr(ctx, 290, y, Math.max(30, (560 * v * bars) / 25), 30, 15);
     ctx.fill();
-    ctx.fillStyle = '#23304a';
+    ctx.fillStyle = '#5a3e2b';
     ctx.textAlign = 'right';
     ctx.font = `800 30px ${FONT}`;
     ctx.fillText(`${Math.round(v * bars)}/25`, W - 100, y + 26);
@@ -219,7 +219,7 @@ export function buildCard(
   }
 
   ctx.textAlign = 'center';
-  ctx.fillStyle = '#8a93a8';
+  ctx.fillStyle = '#c9a68a';
   ctx.font = `700 26px ${FONT}`;
   ctx.fillText(HASHTAG, W / 2, H - 62);
   return c;

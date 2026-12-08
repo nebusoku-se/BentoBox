@@ -38,9 +38,12 @@ function usagiGeo(): {
       const u = Math.atan2(p.getX(i), p.getZ(i)) / (SECTOR / 2); // -1..1
       const t = (p.getY(i) + 1.2) / 2.35; // 0（下）..1（上）
       // 上に向かって開く V 字の部分だけ皮をむく → 両側の赤い細い帯が耳になる
-      const peeled = t > 0.3 && Math.abs(u) < (t - 0.3) * 1.35;
-      if (peeled) c.copy(flesh);
-      else c.copy(red).lerp(dark, Math.max(0, 0.6 - t) * 0.5);
+      // V の内側ほど正、外側ほど負。境目はなめらかに混ぜる（ぱっきり塗るとギザギザになる）
+      const inside = (t - 0.12) * 1.15 - Math.abs(u);
+      const k = THREE.MathUtils.smoothstep(inside, -0.035, 0.035);
+      c.copy(red)
+        .lerp(dark, Math.max(0, 0.5 - t) * 0.5)
+        .lerp(flesh, k);
       cols.push(c.r, c.g, c.b);
     }
     skin.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3));
@@ -59,11 +62,8 @@ function usagiGeo(): {
     }
     const fl = mergeGeometries(faces);
 
-    // 断面を上にして寝かせる（上から見て、果肉の断面のふちに赤い皮と耳が見える）
-    for (const g of [skin, fl]) {
-      g.rotateY(-SECTOR / 2);
-      g.rotateZ(Math.PI / 2);
-    }
+    // 赤い皮を上にして寝かせる（V 字にむいた所と耳が上から見える）
+    for (const g of [skin, fl]) g.rotateX(-Math.PI / 2);
     skin.computeBoundingBox();
     const bb = skin.boundingBox!;
     const cx = (bb.min.x + bb.max.x) / 2;

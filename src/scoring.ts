@@ -50,7 +50,7 @@ const COMBOS: { name: string; need: string[][] }[] = [
   { name: 'イタリアン気分', need: [['meatball'], ['tomato']] },
   { name: '彩り野菜', need: [['broccoli'], ['corn', 'tomato']] },
   { name: '居酒屋メニュー', need: [['edamame'], ['karaage', 'sausage']] },
-  { name: 'おふくろの味', need: [['kinpira'], ['hourenso']] },
+  { name: 'おふくろの味', need: [['hourenso'], ['tamago', 'salmon']] },
   { name: 'イモづくし', need: [['korokke'], ['potesara']] },
   { name: '中華弁当', need: [RICE_IDS, ['shumai']] },
   { name: 'キャラ弁', need: [['usagi'], ['tako']] },

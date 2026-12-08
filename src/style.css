@@ -959,19 +959,19 @@ button:focus:not(:focus-visible) {
 }
 
 /* ======================================================================
-   テーマ：藍と朱のお弁当包み
+   テーマ：お弁当包み（配色は最初のクリーム × オレンジ）
    ====================================================================== */
 
 :root {
-  --ai: #27457a;
-  --ai-dark: #182e55;
-  --ai-soft: #dfe6f2;
-  --shu: #d9482b;
-  --shu-dark: #a5321a;
+  --ai: #e8915a;
+  --ai-dark: #c66d38;
+  --ai-soft: #f6e4d2;
+  --shu: #e0663d;
+  --shu-dark: #b54d27;
   --kinari: #f7f0e1;
-  --washi: #fbf8f1;
-  --ink: #23304a;
-  --sub: #66708a;
+  --washi: #fffaf3;
+  --ink: #5a3e2b;
+  --sub: #8a6f5a;
   --accent: var(--shu);
   --accent-dark: var(--shu-dark);
   --display: 'Dela Gothic One', 'M PLUS Rounded 1c', 'Meiryo', sans-serif;
@@ -979,7 +979,7 @@ button:focus:not(:focus-visible) {
 
 html,
 body {
-  background: #ece3d3;
+  background: #f1e4d4;
 }
 
 /* タイトル */
@@ -997,11 +997,11 @@ body {
     -2px -2px 0 #fff,
     2px -2px 0 #fff,
     -2px 2px 0 #fff,
-    0 7px 0 var(--ai);
+    0 7px 0 #d9a37a;
 }
 
 .logo p {
-  color: var(--ai);
+  color: #b88866;
 }
 
 .title-panel {
@@ -1065,37 +1065,37 @@ body {
   background: var(--shu);
 }
 
-/* 上：藍ののれん */
+/* 上：クリームののれん */
 .topbar {
   top: var(--safe-top);
   left: 0;
   right: 0;
   max-width: none;
   border-radius: 0 0 18px 18px;
-  background-color: var(--ai);
+  background-color: rgba(255, 249, 241, 0.94);
   background-image:
-    repeating-linear-gradient(0deg, rgba(255, 255, 255, 0.025) 0 1px, transparent 1px 3px),
-    repeating-linear-gradient(90deg, rgba(0, 0, 0, 0.04) 0 1px, transparent 1px 3px);
-  box-shadow: 0 4px 0 var(--ai-dark);
+    repeating-linear-gradient(0deg, rgba(160, 120, 90, 0.03) 0 1px, transparent 1px 3px),
+    repeating-linear-gradient(90deg, rgba(160, 120, 90, 0.03) 0 1px, transparent 1px 3px);
+  box-shadow: 0 4px 0 #e6d3c2;
   height: 70px;
   padding: 0 10px;
   backdrop-filter: none;
 }
 
 .icon-btn {
-  color: #fff;
+  color: var(--sub);
 }
 
 .icon-btn.confirm {
-  color: #ffd2c6;
+  color: var(--shu);
 }
 
 #count {
-  color: #dfe6f2;
+  color: var(--sub);
 }
 
 #dots i {
-  border-color: rgba(255, 255, 255, 0.55);
+  border-color: #e6d3c2;
 }
 
 /* 完成：朱の判子 */
@@ -1244,13 +1244,13 @@ body {
   border-radius: 22px 22px 0 0;
 }
 
-/* ぎゅっ：藍の丸ボタン */
+/* ぎゅっ：丸ボタン */
 .push-fab {
   background: var(--ai);
   color: #fff;
   box-shadow:
     0 4px 0 var(--ai-dark),
-    0 6px 16px rgba(30, 40, 70, 0.25);
+    0 6px 16px rgba(120, 80, 50, 0.22);
   bottom: calc(var(--safe-bottom) + 166px);
 }
 
@@ -1263,7 +1263,7 @@ body {
 
 /* 結果 */
 #result {
-  background: rgba(24, 46, 85, 0.55);
+  background: rgba(90, 62, 43, 0.45);
 }
 
 #tips {
@@ -1300,7 +1300,7 @@ body {
 }
 
 #toast {
-  background: rgba(24, 46, 85, 0.92);
+  background: rgba(90, 62, 43, 0.9);
   border-radius: 10px;
 }
 
@@ -1328,6 +1328,6 @@ body {
   left: 14px;
   right: 14px;
   bottom: 7px;
-  border-bottom: 2px dashed rgba(255, 255, 255, 0.45);
+  border-bottom: 2px dashed rgba(160, 120, 90, 0.35);
   pointer-events: none;
 }

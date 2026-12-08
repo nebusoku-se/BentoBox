@@ -78,10 +78,10 @@ export function createStage(canvas: HTMLCanvasElement): Stage {
   });
   matGeo.rotateX(-Math.PI / 2);
   const check = furoshikiTexture();
-  check.repeat.set(1 / 8, 1 / 8);
+  check.repeat.set(1 / 4.4, 1 / 4.4);
   const mat = new THREE.Mesh(
     matGeo,
-    new THREE.MeshStandardMaterial({ map: check, roughness: 0.85, metalness: 0 }),
+    new THREE.MeshStandardMaterial({ map: check, roughness: 0.92, metalness: 0 }),
   );
   mat.position.y = -0.11;
   mat.rotation.y = 0.12;

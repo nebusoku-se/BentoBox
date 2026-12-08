@@ -131,44 +131,33 @@ export function woodBandTexture(): THREE.CanvasTexture {
   });
 }
 
-/**
- * 豆絞り（藍地に白い水玉。手ぬぐいの定番柄）。タイル状に繰り返せる。
- * 染めのにじみが出るよう、水玉のふちを少しぼかし、布目をうっすら入れる
- */
-export function mameCanvas(bg: string, dot: string, size = 256, n = 4): HTMLCanvasElement {
+/** ベージュのギンガムチェック（タイル状に繰り返せる） */
+export function checkCanvas(
+  size = 256,
+  base = '#fbf5ec',
+  stripe = 'rgba(205,165,130,0.42)',
+): HTMLCanvasElement {
   const c = document.createElement('canvas');
   c.width = c.height = size;
   const ctx = c.getContext('2d')!;
-  ctx.fillStyle = bg;
+  ctx.fillStyle = base;
   ctx.fillRect(0, 0, size, size);
+  ctx.fillStyle = stripe;
+  ctx.fillRect(0, 0, size / 2, size);
+  ctx.fillRect(0, 0, size, size / 2);
   // 布目
-  const r = rng(5);
-  for (let i = 0; i < size; i += 2) {
-    ctx.fillStyle = `rgba(255,255,255,${0.02 + r() * 0.025})`;
-    ctx.fillRect(0, i, size, 1);
-    ctx.fillStyle = `rgba(0,0,0,${0.02 + r() * 0.03})`;
-    ctx.fillRect(i, 0, 1, size);
-  }
-  const cell = size / n;
-  const rad = cell * 0.2;
-  for (let j = -1; j <= n; j++) {
-    for (let i = -1; i <= n; i++) {
-      const x = (i + (j % 2 === 0 ? 0.25 : 0.75)) * cell;
-      const y = (j + 0.5) * cell;
-      const g = ctx.createRadialGradient(x, y, rad * 0.6, x, y, rad * 1.08);
-      g.addColorStop(0, dot);
-      g.addColorStop(1, 'rgba(255,255,255,0)');
-      ctx.fillStyle = g;
-      ctx.beginPath();
-      ctx.arc(x, y, rad * 1.1, 0, Math.PI * 2);
-      ctx.fill();
-    }
+  const r = rng(3);
+  for (let i = 0; i < size * 10; i++) {
+    ctx.fillStyle = `rgba(255,255,255,${r() * 0.18})`;
+    ctx.fillRect(r() * size, r() * size, 2, 1);
+    ctx.fillStyle = `rgba(120,80,50,${r() * 0.06})`;
+    ctx.fillRect(r() * size, r() * size, 1, 2);
   }
   return c;
 }
 
 export function furoshikiTexture(): THREE.CanvasTexture {
-  const c = mameCanvas('#2b4c86', 'rgba(250,247,238,1)', 256, 4);
+  const c = checkCanvas();
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
