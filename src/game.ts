@@ -1,45 +1,19 @@
 import * as THREE from 'three';
 import * as CANNON from 'cannon-es';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { CONFIG } from './config';
 import { createStage, type Stage } from './scene';
 import { BOXES, buildBento, buildLid, disposeBento, type Bento } from './boxes';
-import {
-  FOOD_BY_ID,
-  makeBody,
-  polyArea,
-  polyCentroid,
-  riceSlabBody,
-  riceSlabGeometry,
-  riceSlabMat,
-  type FoodDef,
-  type P2,
-} from './foods';
-import { riceFootprint, type RiceRect } from './rice';
-import {
-  saucePool,
-  sauceRibbon,
-  TOPPING_STYLE,
-  toppingMaterial,
-  toppingPiece,
-} from './foods/toppings';
+import { FOOD_BY_ID, makeBody, type FoodDef } from './foods';
+import type { RiceRect } from './rice';
+import { RiceEditor } from './riceEditor';
+import { placedOf, type Placed } from './placed';
+import { DecoTool, type DecoPart } from './deco';
+import * as sfx from './audio';
+import type { ScoreInput } from './scoring';
+import { measureBento } from './measure';
+import { animateLid, LID_TOTAL, type LidAnim } from './lid';
+import { Fx } from './fx';
 
-/** ソース・薬味 1 回分の見た目（くっついた食材などの子になる） */
-type DecoPart = { mesh: THREE.Mesh; parent: THREE.Object3D };
-/** ソースの帯 1 本（くっつく物が変わるごとに分かれる）。点と法線はくっつく物の座標 */
-type SauceRun = {
-  def: FoodDef;
-  seed: number;
-  parent: THREE.Object3D;
-  pts: THREE.Vector3[];
-  ns: THREE.Vector3[];
-  mesh: THREE.Mesh | null;
-  /** 注ぐソース：点ごとの注いだ時間・今の広がり・広がれる上限 */
-  amt: number[];
-  rad: number[];
-  cap: number[];
-  builtAt: number;
-};
 /** 戻す・進むの単位 */
 type Move = { kind: 'move'; p: Placed; pos: CANNON.Vec3; quat: CANNON.Quaternion };
 type Action =
@@ -55,84 +29,13 @@ type RedoItem =
     }
   | { kind: 'deco'; def: FoodDef; parts: DecoPart[] }
   | Move;
-import * as sfx from './audio';
-import type { ScoreInput } from './scoring';
-import { measureBento } from './measure';
-import { animateLid, LID_TOTAL, type LidAnim } from './lid';
-import { Fx } from './fx';
 
 export type Mode = 'title' | 'play' | 'shoot' | 'result';
-
-interface Placed {
-  def: FoodDef;
-  obj: THREE.Object3D;
-  body: CANNON.Body;
-  lastSound: number;
-  lastRoll: number;
-  /** ほぼ静止している時間（細かい震えが続く食材を眠らせるため） */
-  still: number;
-}
 
 interface Cam {
   yaw: number;
   pitch: number;
   dist: number;
-}
-
-/** ごはんのつまみのアイコン（白い丸にオレンジの矢印） */
-function gripSprite(kind: 'resize' | 'height' | 'move'): THREE.Sprite {
-  const c = document.createElement('canvas');
-  c.width = c.height = 128;
-  const ctx = c.getContext('2d')!;
-  ctx.shadowColor = 'rgba(90,50,20,0.35)';
-  ctx.shadowBlur = 8;
-  ctx.shadowOffsetY = 3;
-  ctx.fillStyle = '#ffffff';
-  ctx.beginPath();
-  ctx.arc(64, 62, 50, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.shadowColor = 'transparent';
-  ctx.strokeStyle = '#e8915a';
-  ctx.lineWidth = 7;
-  ctx.stroke();
-  // 矢印（両端に三角）
-  const arrow = (x1: number, y1: number, x2: number, y2: number) => {
-    ctx.strokeStyle = '#d0682f';
-    ctx.fillStyle = '#d0682f';
-    ctx.lineWidth = 8;
-    ctx.lineCap = 'round';
-    ctx.beginPath();
-    ctx.moveTo(x1, y1);
-    ctx.lineTo(x2, y2);
-    ctx.stroke();
-    for (const [ax, ay, bx, by] of [
-      [x1, y1, x2, y2],
-      [x2, y2, x1, y1],
-    ]) {
-      const a = Math.atan2(ay - by, ax - bx);
-      ctx.beginPath();
-      ctx.moveTo(ax + Math.cos(a) * 6, ay + Math.sin(a) * 6);
-      ctx.lineTo(ax - Math.cos(a - 0.6) * 18, ay - Math.sin(a - 0.6) * 18);
-      ctx.lineTo(ax - Math.cos(a + 0.6) * 18, ay - Math.sin(a + 0.6) * 18);
-      ctx.closePath();
-      ctx.fill();
-    }
-  };
-  if (kind === 'resize') arrow(40, 86, 88, 38);
-  else if (kind === 'height') arrow(64, 28, 64, 96);
-  else {
-    arrow(30, 62, 98, 62);
-    arrow(64, 28, 64, 96);
-  }
-  const tex = new THREE.CanvasTexture(c);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  const sp = new THREE.Sprite(
-    new THREE.SpriteMaterial({ map: tex, depthTest: false, transparent: true }),
-  );
-  sp.scale.setScalar(2.6);
-  sp.renderOrder = 10;
-  sp.visible = false;
-  return sp;
 }
 
 /** 対応端末で軽く震わせる */
@@ -169,37 +72,23 @@ export class Game {
   /** つまんだ食材を取り除いたとき */
   onRemove: (() => void) | null = null;
 
+  /** 遊びの段階：最初にごはんを詰めて、次におかず */
+  phase: 'rice' | 'okazu' = 'okazu';
+  onPhase: ((phase: 'rice' | 'okazu') => void) | null = null;
+  /** ごはんの大きさが変わったとき（表示の更新用） */
+  onRiceChange: (() => void) | null = null;
+  /** ごはんの敷き方・つまみ */
+  private riceEd: RiceEditor;
+  /** ソース・薬味 */
+  private deco: DecoTool;
+
+  // ---------- 置く前のゴースト・着地予測 ----------
   private ghost: THREE.Object3D | null = null;
   private ghostBaseY = 0;
   private ghostXZ: { x: number; z: number } | null = null;
   /** 横回転（縦軸まわり）と縦回転（横軸まわり）の段数。1 段 = 45° */
   private yawStep = 0;
   private pitchStep = 0;
-
-  // ---------- ごはん ----------
-  /** 遊びの段階：最初にごはんを詰めて、次におかず */
-  phase: 'rice' | 'okazu' = 'okazu';
-  onPhase: ((phase: 'rice' | 'okazu') => void) | null = null;
-  /** ごはんの大きさが変わったとき（表示の更新用） */
-  onRiceChange: (() => void) | null = null;
-  /** ごはんの長方形（無しなら null） */
-  rice: RiceRect | null = null;
-  /** 敷いたごはん（採点・物理用。置いた食材の一覧とは別に持つ） */
-  private riceItem: Placed | null = null;
-  private riceObj = new THREE.Group();
-  /** 角のつまみ（大きさ）と、上のつまみ（高さ） */
-  /** つまみ：角＝大きさ、前の角＝高さ、真ん中＝移動（いつもカメラを向く丸いアイコン） */
-  private riceCorner: THREE.Sprite;
-  private riceTop: THREE.Sprite;
-  private riceMove: THREE.Sprite;
-  private riceDrag: {
-    kind: 'corner' | 'height' | 'move';
-    start: RiceRect;
-    x: number;
-    y: number;
-    px: number;
-    pz: number;
-  } | null = null;
   /** ゴーストの向きの目標（表示はここへ滑らかに回る） */
   private ghostTarget = new THREE.Quaternion();
   private ghostHiddenUntil = 0;
@@ -230,8 +119,8 @@ export class Game {
     depthWrite: false,
   });
   private guideDotMat = new THREE.MeshBasicMaterial({ color: '#e8915a' });
-  private fx = new Fx();
-  private foodMat = new CANNON.Material('food');
+  readonly fx = new Fx();
+  readonly foodMat = new CANNON.Material('food');
   private boxMat = new CANNON.Material('box');
   private cam: Cam = { yaw: 0, pitch: TITLE_PITCH, dist: 60 };
   private camGoal: Cam = { yaw: 0, pitch: TITLE_PITCH, dist: 60 };
@@ -246,7 +135,7 @@ export class Game {
   } | null = null;
   private raycaster = new THREE.Raycaster();
   private rayResult = new CANNON.RaycastResult();
-  private canvas: HTMLCanvasElement;
+  readonly canvas: HTMLCanvasElement;
 
   constructor(canvas: HTMLCanvasElement) {
     this.canvas = canvas;
@@ -289,12 +178,32 @@ export class Game {
     this.stage.scene.add(this.guide);
     this.stage.scene.add(this.fx.group);
 
-    // ごはんのつまみ（壁や食材の陰でも見えるよう、いつも手前に描く）
-    this.riceCorner = gripSprite('resize');
-    this.riceTop = gripSprite('height');
-    this.riceMove = gripSprite('move');
-    this.riceMove.scale.setScalar(2.0);
-    this.stage.scene.add(this.riceObj, this.riceCorner, this.riceTop, this.riceMove);
+    this.deco = new DecoTool({
+      world: this.world,
+      time: () => this.time,
+      decoParent: (body) => this.decoParent(body),
+      pointerHit: (e) => this.pointerHit(e),
+      commit: (def, parts) => {
+        this.history.push({ kind: 'deco', def, parts });
+        this.redoStack = [];
+        this.onChange?.();
+      },
+    });
+    this.riceEd = new RiceEditor({
+      stage: this.stage,
+      world: this.world,
+      canvas,
+      foodMat: this.foodMat,
+      fx: this.fx,
+      bento: () => this.bento,
+      editing: () => this.phase === 'rice' && this.mode === 'play',
+      pointerRay: (e) => this.pointerRay(e),
+      settle: () => {
+        this.wakeAll();
+        this.calmUntil = this.time + 1.2;
+      },
+      onRiceChange: () => this.onRiceChange?.(),
+    });
 
     this.setBox(0);
     this.bindPointer();
@@ -686,7 +595,6 @@ export class Game {
     this.world.addBody(body);
     this.history.push({ kind: 'food', p: this.addPlaced(def, g, body) });
     this.redoStack = []; // 新しく置いたら「進む」はできなくなる
-    // 次のゴースト
     // 次のゴースト：落ちた食材が収まるまで少し隠す
     this.ghost = def.build();
     this.ghost.visible = false;
@@ -817,14 +725,7 @@ export class Game {
 
   /** 置いた食材として登録する（着地の音・粒の演出つき） */
   private addPlaced(def: FoodDef, obj: THREE.Object3D, body: CANNON.Body): Placed {
-    const p: Placed = {
-      def,
-      obj,
-      body,
-      lastSound: -1,
-      lastRoll: 0,
-      still: 0,
-    };
+    const p = placedOf(def, obj, body);
     body.addEventListener('collide', (e: { contact: CANNON.ContactEquation }) => {
       const v = Math.abs(e.contact.getImpactVelocityAlongNormal());
       if (v > 1.2 && this.time - p.lastSound > 0.09) {
@@ -847,7 +748,7 @@ export class Game {
 
   private clearFoods(): void {
     if (this.held) this.discardHeld();
-    this.pools = [];
+    this.deco.clear();
     // 箱やごはんにかけたソースも片づける（食材にかけた分は食材と一緒に消える）
     for (const a of this.history) {
       if (a.kind === 'deco') for (const pt of a.parts) pt.parent.remove(pt.mesh);
@@ -872,7 +773,7 @@ export class Game {
       if (e.button === 2) return;
       // ごはんの段階：つまみ・ごはん本体をつかむ。それ以外は視点
       if (this.phase === 'rice') {
-        const grab = this.riceGrab(e);
+        const grab = this.riceEd.grab(e);
         this.drag = { id: e.pointerId, x: e.clientX, y: e.clientY, kind: grab ? 'rice' : 'cam' };
         if (!grab) this.onCamDrag?.(true);
         return;
@@ -892,15 +793,15 @@ export class Game {
       this.dragMoved = false;
       if (kind === 'cam') this.onCamDrag?.(true);
       if (kind === 'place' && !this.pickedNow) this.pointerToGhost(e);
-      if (kind === 'deco') this.startStroke(e);
+      if (kind === 'deco' && this.selected) this.deco.start(this.selected, e);
     });
     c.addEventListener('pointermove', (e) => {
       if (this.mode !== 'play') return;
       if (this.drag && this.drag.id === e.pointerId) {
         if (this.drag.kind === 'rice') {
-          this.moveRiceDrag(e);
+          this.riceEd.move(e);
         } else if (this.drag.kind === 'deco') {
-          this.moveStroke(e);
+          this.deco.move(e);
         } else if (this.drag.kind === 'cam') {
           const dx = e.clientX - this.drag.x;
           const dy = e.clientY - this.drag.y;
@@ -944,8 +845,8 @@ export class Game {
       if (!this.drag || this.drag.id !== e.pointerId) return;
       const kind = this.drag.kind;
       this.drag = null;
-      if (kind === 'rice') this.endRiceDrag();
-      if (kind === 'deco') this.endStroke();
+      if (kind === 'rice') this.riceEd.end();
+      if (kind === 'deco') this.deco.end();
       if (kind === 'cam') this.onCamDrag?.(false);
       if (kind === 'place') {
         if (this.overCancel && e.type === 'pointerup' && this.held) {
@@ -979,7 +880,6 @@ export class Game {
     });
   }
 
-  /** 画面上の点の先にある物体表面 */
   /** 画面上の点から 3D 空間への光線 */
   private pointerRay(e: PointerEvent): THREE.Ray {
     const r = this.canvas.getBoundingClientRect();
@@ -1142,7 +1042,7 @@ export class Game {
         }
       }
       this.world.step(CONFIG.fixedStep, dt, CONFIG.maxSubSteps);
-      this.updatePour(dt);
+      this.deco.update(dt);
     }
     for (const p of this.placed) {
       const b = p.body;
@@ -1236,10 +1136,9 @@ export class Game {
     }
   }
 
-  // ---------- ごはん（最初に詰める） ----------
+  // ---------- 今入っているもの ----------
 
-  /** 置いた食材とごはんをまとめたもの（採点・フタの高さ用） */
-  /** 今入っている食材（ごはんを含む）。コンボや色の表示用 */
+  /** 今入っている食材（ごはんを含む）とソース・薬味。コンボや色の表示用 */
   get liveDefs(): FoodDef[] {
     return [...this.allItems.map((p) => p.def), ...this.liveDecoDefs()];
   }
@@ -1259,528 +1158,54 @@ export class Game {
       .map((a) => (a as { def: FoodDef }).def);
   }
 
+  /** 置いた食材とごはんをまとめたもの（採点・フタの高さ用） */
   private get allItems(): Placed[] {
-    return this.riceItem ? [this.riceItem, ...this.placed] : this.placed;
+    const rice = this.riceEd.item;
+    return rice ? [rice, ...this.placed] : this.placed;
   }
+
+  // ---------- ごはん（最初に詰める。中身は RiceEditor） ----------
 
   setPhase(phase: 'rice' | 'okazu'): void {
     this.phase = phase;
     if (phase === 'rice') {
       this.select(null);
     }
-    this.updateRiceGrips();
+    this.riceEd.updateGrips();
     this.onPhase?.(phase);
+  }
+
+  /** ごはんの長方形（無しなら null） */
+  get rice(): RiceRect | null {
+    return this.riceEd.rect;
   }
 
   /** ごはんを無しにする */
   clearRice(): void {
-    this.rice = null;
-    this.rebuildRice(true);
+    this.riceEd.clear();
   }
 
   /** ごはんの長方形を決める（はみ出しや小さすぎは直す） */
   setRice(r: RiceRect, commit = true): void {
-    const b = this.bento.bounds;
-    const MIN = 2;
-    const maxH = Math.floor((this.bento.rimY - this.bento.floorTop) * 2) / 2;
-    const x0 = THREE.MathUtils.clamp(Math.min(r.x0, r.x1 - MIN), b.minX, b.maxX - MIN);
-    const z0 = THREE.MathUtils.clamp(Math.min(r.z0, r.z1 - MIN), b.minZ, b.maxZ - MIN);
-    this.rice = {
-      x0,
-      z0,
-      x1: THREE.MathUtils.clamp(r.x1, x0 + MIN, b.maxX),
-      z1: THREE.MathUtils.clamp(r.z1, z0 + MIN, b.maxZ),
-      h: THREE.MathUtils.clamp(r.h, 1, maxH),
-    };
-    this.rebuildRice(commit);
-  }
-
-  /** ごはんの見た目（と、commit なら当たり判定）を作り直す */
-  private rebuildRice(commit: boolean): void {
-    const r = this.rice;
-    // ごはん本体だけ作り直す（上にかけたソースなどは残す。ごはん無しなら全部片づける）
-    for (const c of [...this.riceObj.children]) {
-      if (r && !c.userData.slab) continue;
-      this.riceObj.remove(c);
-      if (c instanceof THREE.Mesh && c.userData.slab) c.geometry.dispose();
-    }
-    const poly = r ? riceFootprint(this.bento, r) : null;
-    let local: P2[] = [];
-    let cx = 0;
-    let cz = 0;
-    if (r && poly) {
-      [cx, cz] = polyCentroid(poly);
-      local = poly.map(([x, z]) => [x - cx, z - cz] as P2);
-      const m = new THREE.Mesh(riceSlabGeometry(local, r.h), riceSlabMat());
-      m.castShadow = m.receiveShadow = true;
-      m.userData.slab = true;
-      this.riceObj.add(m);
-      this.riceObj.position.set(cx, this.bento.floorTop + r.h / 2, cz);
-    }
-    if (commit) {
-      if (this.riceItem) {
-        this.world.removeBody(this.riceItem.body);
-        this.riceItem = null;
-      }
-      if (r && poly) {
-        const def = FOOD_BY_ID.get('rice')!;
-        // 量（体積）に応じて栄養・色の重みを決める（標準 6 × 2.5 × 4.4cm = 66cm³）
-        const k = (Math.abs(polyArea(local)) * r.h) / 66;
-        const d: FoodDef = { ...def, nutri: { staple: 1.5 * k }, amount: 1.6 * k };
-        const body = riceSlabBody(local, r.h, this.riceObj.position, this.foodMat);
-        this.world.addBody(body);
-        this.riceItem = {
-          def: d,
-          obj: this.riceObj,
-          body,
-          lastSound: -1,
-          lastRoll: 0,
-          still: 0,
-        };
-      }
-      // 上に乗っている食材があれば、置き直しに合わせて動けるように
-      this.wakeAll();
-      this.calmUntil = this.time + 1.2;
-    }
-    this.updateRiceGrips();
-    this.onRiceChange?.();
-  }
-
-  /** つまみの位置（角：手前右、上：ごはんの真ん中の上） */
-  private updateRiceGrips(): void {
-    const r = this.rice;
-    const show =
-      this.phase === 'rice' && this.mode === 'play' && !!r && this.riceObj.children.length > 0;
-    this.riceCorner.visible = this.riceTop.visible = this.riceMove.visible = show;
-    if (!show || !r) return;
-    const poly = riceFootprint(this.bento, r)!;
-    const top = this.bento.floorTop + r.h + 0.6;
-    const c = this.riceObj.position;
-    // 切り抜いた形のうち、(tx, tz) にいちばん近い角を、つかみやすいよう少し内側に
-    const cornerNear = (tx: number, tz: number): [number, number] => {
-      let best = poly[0];
-      let bd = Infinity;
-      for (const p of poly) {
-        const d = Math.hypot(p[0] - tx, p[1] - tz);
-        if (d < bd) {
-          bd = d;
-          best = p;
-        }
-      }
-      const dx = c.x - best[0];
-      const dz = c.z - best[1];
-      const dl = Math.hypot(dx, dz) || 1;
-      const pull = Math.min(1.1, dl * 0.35);
-      return [best[0] + (dx / dl) * pull, best[1] + (dz / dl) * pull];
-    };
-    const [rx, rz] = cornerNear(r.x1, r.z1); // 手前右：大きさ
-    const [hx, hz] = cornerNear(r.x0, r.z1); // 手前左：高さ
-    this.riceCorner.position.set(rx, top, rz);
-    this.riceTop.position.set(hx, top, hz);
-    this.riceMove.position.set(c.x, top, c.z);
-  }
-
-  /** つまみかごはん本体を触ったか */
-  private riceGrab(e: PointerEvent): boolean {
-    if (!this.rice) return false;
-    const rect = this.canvas.getBoundingClientRect();
-    const near = (o: THREE.Object3D) => {
-      const v = o.getWorldPosition(new THREE.Vector3()).project(this.stage.camera);
-      const sx = rect.left + ((v.x + 1) / 2) * rect.width;
-      const sy = rect.top + ((1 - v.y) / 2) * rect.height;
-      return Math.hypot(sx - e.clientX, sy - e.clientY);
-    };
-    let kind: 'corner' | 'height' | 'move' | null = null;
-    const dc = near(this.riceCorner);
-    const dh = near(this.riceTop);
-    const dm = near(this.riceMove);
-    const dmin = Math.min(dc, dh, dm);
-    if (dmin < 36) kind = dmin === dc ? 'corner' : dmin === dh ? 'height' : 'move';
-    else {
-      this.raycaster.setFromCamera(
-        new THREE.Vector2(
-          ((e.clientX - rect.left) / rect.width) * 2 - 1,
-          -((e.clientY - rect.top) / rect.height) * 2 + 1,
-        ),
-        this.stage.camera,
-      );
-      if (this.raycaster.intersectObject(this.riceObj, true).length) kind = 'move';
-    }
-    if (!kind) return false;
-    const hit = this.pointerOnPlane(e, this.bento.floorTop + this.rice.h);
-    this.riceDrag = {
-      kind,
-      start: { ...this.rice },
-      x: e.clientX,
-      y: e.clientY,
-      px: hit?.x ?? 0,
-      pz: hit?.z ?? 0,
-    };
-    sfx.click();
-    return true;
-  }
-
-  private pointerOnPlane(e: PointerEvent, y: number): THREE.Vector3 | null {
-    const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -y);
-    return this.pointerRay(e).intersectPlane(plane, new THREE.Vector3());
-  }
-
-  private moveRiceDrag(e: PointerEvent): void {
-    const d = this.riceDrag;
-    if (!d) return;
-    const s0 = d.start;
-    if (d.kind === 'height') {
-      // 上にドラッグで高く、下で低く（0.5cm 刻み）
-      const h = Math.round((s0.h + (d.y - e.clientY) * 0.04) * 2) / 2;
-      this.setRice({ ...s0, h }, false);
-      return;
-    }
-    const p = this.pointerOnPlane(e, this.bento.floorTop + s0.h);
-    if (!p) return;
-    if (d.kind === 'corner') {
-      // 反対側の角は動かさずに、手前右の角を指に合わせる
-      this.setRice({ ...s0, x1: p.x, z1: p.z }, false);
-    } else {
-      const b = this.bento.bounds;
-      const w = s0.x1 - s0.x0;
-      const dd = s0.z1 - s0.z0;
-      const x0 = THREE.MathUtils.clamp(s0.x0 + p.x - d.px, b.minX, b.maxX - w);
-      const z0 = THREE.MathUtils.clamp(s0.z0 + p.z - d.pz, b.minZ, b.maxZ - dd);
-      this.setRice({ ...s0, x0, x1: x0 + w, z0, z1: z0 + dd }, false);
-    }
-  }
-
-  private endRiceDrag(): void {
-    if (!this.riceDrag || !this.rice) return;
-    this.riceDrag = null;
-    this.setRice(this.rice, true);
-    sfx.squish();
-    const t = this.riceObj.position;
-    this.fx.pop(t.x, this.bento.floorTop + this.rice.h, t.z, 0.5);
+    this.riceEd.set(r, commit);
   }
 
   /** ごはんの大きさ（横・奥行き・高さ cm） */
   get riceSize(): { x: number; z: number; h: number } | null {
-    const r = this.rice;
-    if (!r) return null;
-    return { x: r.x1 - r.x0, z: r.z1 - r.z0, h: r.h };
+    return this.riceEd.size;
   }
 
-  // ---------- ソース（なぞってかける）・薬味（散らす） ----------
-
-  private stroke: {
-    def: FoodDef;
-    last: THREE.Vector3 | null;
-    travel: number;
-    /** 薬味の粒 */
-    pieces: DecoPart[];
-    soundT: number;
-    /** ソースの帯：くっつく物が変わるごとに 1 本（点と法線はくっつく物の座標） */
-    runs: SauceRun[];
-    seed: number;
-  } | null = null;
-  /** 注いだあと、まだ広がっている水たまり（カレー） */
-  private pools: SauceRun[] = [];
-  private downRay = new CANNON.RaycastResult();
+  // ---------- ソース・薬味（中身は DecoTool） ----------
 
   /** 当たった物の見た目（ソースはこの子にして、一緒に動くようにする） */
   private decoParent(body: CANNON.Body | null): THREE.Object3D {
     if (!body) return this.stage.scene;
     const p = this.placed.find((q) => q.body === body);
     if (p) return p.obj;
-    if (this.riceItem && this.riceItem.body === body) return this.riceObj;
+    const rice = this.riceEd.item;
+    if (rice && rice.body === body) return rice.obj;
     if (this.bento.bodies.includes(body)) return this.bento.group;
     return this.stage.scene;
-  }
-
-  /** (x, z) の真下にある表面（上から順に最初に当たる所） */
-  private surfaceAt(x: number, z: number, fromY: number) {
-    const hit = this.world.raycastClosest(
-      new CANNON.Vec3(x, fromY, z),
-      new CANNON.Vec3(x, -2, z),
-      { skipBackfaces: true },
-      this.downRay,
-    );
-    if (!hit) return null;
-    const h = this.downRay.hitPointWorld;
-    const n = this.downRay.hitNormalWorld;
-    return {
-      pos: new THREE.Vector3(h.x, h.y, h.z),
-      normal: new THREE.Vector3(n.x, n.y, n.z),
-      body: this.downRay.body,
-    };
-  }
-
-  /** しずく・粒を 1 つ、表面に沿わせて置く */
-  private addPiece(
-    def: FoodDef,
-    hit: { pos: THREE.Vector3; normal: THREE.Vector3; body: CANNON.Body | null },
-    variant: number,
-    yaw: number,
-    lift: number,
-  ): void {
-    const st = this.stroke;
-    if (!st) return;
-    const parent = this.decoParent(hit.body);
-    const mesh = new THREE.Mesh(toppingPiece(def.id, variant), toppingMaterial(def.id));
-    mesh.castShadow = true;
-    const q = new THREE.Quaternion()
-      .setFromUnitVectors(new THREE.Vector3(0, 1, 0), hit.normal.normalize())
-      .multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), yaw));
-    const world = new THREE.Matrix4().compose(
-      hit.pos.clone().addScaledVector(hit.normal, lift),
-      q,
-      new THREE.Vector3(1, 1, 1),
-    );
-    parent.updateMatrixWorld(true);
-    const local = parent.matrixWorld.clone().invert().multiply(world);
-    local.decompose(mesh.position, mesh.quaternion, mesh.scale);
-    parent.add(mesh);
-    st.pieces.push({ mesh, parent });
-  }
-
-  private startStroke(e: PointerEvent): void {
-    const def = this.selected;
-    if (!def) return;
-    this.stroke = {
-      def,
-      last: null,
-      travel: 0,
-      pieces: [],
-      soundT: 0,
-      runs: [],
-      seed: Math.random() * 10,
-    };
-    this.moveStroke(e);
-  }
-
-  private moveStroke(e: PointerEvent): void {
-    const st = this.stroke;
-    if (!st) return;
-    const at = this.pointerHit(e);
-    if (!at) return;
-    const P = new THREE.Vector3(at.x, at.y, at.z);
-    const style = TOPPING_STYLE[st.def.id];
-    const MAX = style.kind === 'sauce' ? 400 : 900;
-    if (st.pieces.length >= MAX) return;
-    if (style.pool) {
-      // 注ぐ：指の下へ注ぎ口を動かす（注ぐ量は押している時間で増える）
-      const hit = this.surfaceAt(P.x, P.z, P.y + 3);
-      if (hit) this.addPourPoint(hit);
-      st.last = P;
-      return;
-    }
-    if (style.kind === 'sauce') {
-      // 指のあとを一定の間隔でたどり、真下の表面にしずくを置く
-      const from = st.last ?? P;
-      const d = st.last ? from.distanceTo(P) : 0;
-      const steps = st.last ? Math.floor(d / style.spacing) : 1;
-      let dirty = false;
-      for (let i = 1; i <= steps; i++) {
-        const q = st.last ? from.clone().lerp(P, i / steps) : P;
-        const hit = this.surfaceAt(q.x, q.z, q.y + 3);
-        if (hit && this.addSaucePoint(hit)) dirty = true;
-      }
-      if (dirty) this.rebuildSauce();
-      if (steps > 0 || !st.last) st.last = P;
-      st.soundT += d;
-      if (!st.last || st.soundT > 0.8) {
-        st.soundT = 0;
-        sfx.squeeze();
-      }
-    } else {
-      // 指の下と、なぞった道に沿って、パラパラ散らす
-      st.travel += st.last ? st.last.distanceTo(P) : Infinity;
-      st.last = P;
-      if (st.travel < style.spread * 0.7) return;
-      st.travel = 0;
-      for (let i = 0; i < style.count; i++) {
-        const a = Math.random() * Math.PI * 2;
-        const r = Math.sqrt(Math.random()) * style.spread;
-        const hit = this.surfaceAt(P.x + Math.cos(a) * r, P.z + Math.sin(a) * r, P.y + 4);
-        if (hit) this.addPiece(st.def, hit, i, Math.random() * Math.PI * 2, style.r * 0.25);
-      }
-      sfx.shake();
-    }
-  }
-
-  /** なぞり終わり：細かいしずくを 1 つにまとめて軽くし、「戻す」の 1 回分にする */
-  /** ソースの帯に点を 1 つ足す（くっつく物の座標に直して覚える） */
-  private addSaucePoint(hit: {
-    pos: THREE.Vector3;
-    normal: THREE.Vector3;
-    body: CANNON.Body | null;
-  }): boolean {
-    const st = this.stroke;
-    if (!st) return false;
-    const total = st.runs.reduce((a, r) => a + r.pts.length, 0);
-    if (total >= 400) return false;
-    const parent = this.decoParent(hit.body);
-    parent.updateMatrixWorld(true);
-    const inv = parent.matrixWorld.clone().invert();
-    const local = hit.pos.clone().applyMatrix4(inv);
-    const n = hit.normal.clone().transformDirection(inv);
-    let run = st.runs[st.runs.length - 1];
-    if (!run || run.parent !== parent) {
-      run = this.newRun(parent);
-      st.runs.push(run);
-    }
-    const lastPt = run.pts[run.pts.length - 1];
-    if (lastPt && lastPt.distanceTo(local) < 0.03) return false;
-    run.pts.push(local);
-    run.ns.push(n);
-    return true;
-  }
-
-  private newRun(parent: THREE.Object3D): SauceRun {
-    const st = this.stroke!;
-    return {
-      def: st.def,
-      seed: st.seed + st.runs.length,
-      parent,
-      pts: [],
-      ns: [],
-      mesh: null,
-      amt: [],
-      rad: [],
-      cap: [],
-      builtAt: -1,
-    };
-  }
-
-  /** 伸びている帯（いちばん新しい 1 本）を作り直す */
-  private rebuildSauce(run = this.stroke?.runs[this.stroke.runs.length - 1]): void {
-    if (!run || !run.pts.length) return;
-    const geo = TOPPING_STYLE[run.def.id].pool
-      ? saucePool(run.def.id, run.pts, run.ns, run.seed, run.rad)
-      : sauceRibbon(run.def.id, run.pts, run.ns, run.seed);
-    run.builtAt = this.time;
-    if (run.mesh) {
-      run.mesh.geometry.dispose();
-      run.mesh.geometry = geo;
-    } else {
-      run.mesh = new THREE.Mesh(geo, toppingMaterial(run.def.id));
-      run.mesh.castShadow = true;
-      run.parent.add(run.mesh);
-    }
-  }
-
-  // ---------- 注ぐ（カレー） ----------
-
-  /** 注ぎ口を指の下へ。前の点から離れたら新しい注ぎ口を作る */
-  private addPourPoint(hit: {
-    pos: THREE.Vector3;
-    normal: THREE.Vector3;
-    body: CANNON.Body | null;
-  }): void {
-    const st = this.stroke;
-    if (!st) return;
-    const style = TOPPING_STYLE[st.def.id];
-    if (st.runs.reduce((a, r) => a + r.pts.length, 0) >= 160) return;
-    const parent = this.decoParent(hit.body);
-    parent.updateMatrixWorld(true);
-    const inv = parent.matrixWorld.clone().invert();
-    const local = hit.pos.clone().applyMatrix4(inv);
-    let run = st.runs[st.runs.length - 1];
-    if (!run || run.parent !== parent) {
-      run = this.newRun(parent);
-      st.runs.push(run);
-      this.pools.push(run);
-    }
-    const last = run.pts[run.pts.length - 1];
-    if (last && last.distanceTo(local) < style.r * 0.5) return;
-    run.pts.push(local);
-    run.ns.push(hit.normal.clone().transformDirection(inv));
-    run.amt.push(0);
-    run.rad.push(0.12);
-    run.cap.push(this.pourCap(hit, parent));
-    this.rebuildSauce(run);
-  }
-
-  /** 注いだ所から、同じ物の上で平らに続く広さ（段差や別の物にぶつかるまで） */
-  private pourCap(hit: { pos: THREE.Vector3 }, parent: THREE.Object3D): number {
-    const MAX = 2.4;
-    const p = hit.pos;
-    for (let r = 0.35; r <= MAX; r += 0.25) {
-      for (let k = 0; k < 10; k++) {
-        const a = (k / 10) * Math.PI * 2;
-        const h = this.surfaceAt(p.x + Math.cos(a) * r, p.z + Math.sin(a) * r, p.y + 1.5);
-        if (!h || this.decoParent(h.body) !== parent || Math.abs(h.pos.y - p.y) > 0.45) {
-          return Math.max(0.35, r - 0.1);
-        }
-      }
-    }
-    return MAX;
-  }
-
-  /** 押している間は注ぎ口に注ぎ足し、注いだ分だけじわっと広げる */
-  private updatePour(dt: number): void {
-    const st = this.stroke;
-    if (st && TOPPING_STYLE[st.def.id].pool) {
-      const run = st.runs[st.runs.length - 1];
-      if (run && run.amt.length) {
-        run.amt[run.amt.length - 1] += dt;
-        st.soundT += dt;
-        if (st.soundT > 0.32) {
-          st.soundT = 0;
-          sfx.squeeze();
-        }
-      }
-    }
-    this.pools = this.pools.filter((run) => {
-      let moving = false;
-      for (let i = 0; i < run.rad.length; i++) {
-        const target = Math.min(run.cap[i], 0.45 + 0.85 * Math.sqrt(run.amt[i]));
-        const d = target - run.rad[i];
-        if (d > 0.004) {
-          // 液体らしく、はじめは速く、だんだんゆっくり広がる
-          run.rad[i] += d * Math.min(1, dt * 3.2);
-          moving = true;
-        }
-      }
-      if (moving && this.time - run.builtAt > 1 / 30) this.rebuildSauce(run);
-      const pouring = !!st && st.runs.includes(run);
-      return moving || pouring;
-    });
-  }
-
-  private endStroke(): void {
-    const st = this.stroke;
-    this.stroke = null;
-    if (!st) return;
-    if (st.runs.length) {
-      // ソース：帯がそのまま 1 回分
-      const parts = st.runs.filter((r) => r.mesh).map((r) => ({ mesh: r.mesh!, parent: r.parent }));
-      if (parts.length) {
-        this.history.push({ kind: 'deco', def: st.def, parts });
-        this.redoStack = [];
-        this.onChange?.();
-      }
-      return;
-    }
-    if (!st.pieces.length) return;
-    const byParent = new Map<THREE.Object3D, THREE.Mesh[]>();
-    for (const pt of st.pieces) {
-      const list = byParent.get(pt.parent) ?? [];
-      list.push(pt.mesh);
-      byParent.set(pt.parent, list);
-    }
-    const parts: DecoPart[] = [];
-    for (const [parent, meshes] of byParent) {
-      const geos = meshes.map((m) => {
-        m.updateMatrix();
-        const g = m.geometry.index ? m.geometry.toNonIndexed() : m.geometry.clone();
-        return g.applyMatrix4(m.matrix);
-      });
-      for (const m of meshes) parent.remove(m);
-      const merged = new THREE.Mesh(mergeGeometries(geos), toppingMaterial(st.def.id));
-      merged.castShadow = true;
-      parent.add(merged);
-      parts.push({ mesh: merged, parent });
-    }
-    this.history.push({ kind: 'deco', def: st.def, parts });
-    this.redoStack = [];
-    this.onChange?.();
   }
 
   /** 開発用：カメラを即座に目標へ */
