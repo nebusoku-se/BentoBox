@@ -1,5 +1,6 @@
 // 食材の一覧。単位はおおよそ cm。
-import type { FoodDef } from './kit';
+import * as THREE from 'three';
+import type { FoodDef, ShapeSpec } from './kit';
 import { STAPLE } from './staple';
 import { OKAZU } from './okazu';
 import { SIDE } from './side';
@@ -9,8 +10,64 @@ export * from './kit';
 export * from './body';
 export * from './riceSlab';
 
+/**
+ * 大きさの調整（本物のお弁当のおかずと比べて小さすぎたもの）。
+ * 見た目と当たり判定を同じ倍率で拡大し、重さは体積に合わせる。点数の重みはそのまま。
+ */
+const SIZE: Record<string, number> = {
+  usagi: 1.6,
+  ichigo: 1.45,
+  shumai: 1.4,
+  sausage: 1.35,
+  egg: 1.35,
+  ume: 1.25,
+  meatball: 1.25,
+  tawara: 1.25,
+  broccoli: 1.2,
+  ninjin: 1.2,
+  karaage: 1.15,
+  tomato: 1.15,
+  hourenso: 1.4,
+  potesara: 1.1,
+  takuan: 1.1,
+  edamame: 1.4,
+  tako: 1.1,
+};
+
+function scaleShape(s: ShapeSpec, k: number): ShapeSpec {
+  const pos = s.pos ? (s.pos.map((v) => v * k) as [number, number, number]) : undefined;
+  switch (s.kind) {
+    case 'box':
+      return { ...s, half: s.half.map((v) => v * k) as [number, number, number], pos };
+    case 'sphere':
+      return { ...s, r: s.r * k, pos };
+    case 'cyl':
+      return { ...s, rt: s.rt * k, rb: s.rb * k, h: s.h * k, pos };
+    case 'prism':
+      return { ...s, pts: s.pts.map(([x, y]) => [x * k, y * k]), depth: s.depth * k, pos };
+  }
+}
+
+function sized(def: FoodDef): FoodDef {
+  const k = SIZE[def.id];
+  if (!k) return def;
+  return {
+    ...def,
+    mass: def.mass * k ** 3,
+    shapes: () => def.shapes().map((s) => scaleShape(s, k)),
+    build: () => {
+      // 外側の入れ物の大きさは、押し込みなどの演出で書き換わるので、中身だけ拡大する
+      const outer = new THREE.Group();
+      const inner = def.build();
+      inner.scale.multiplyScalar(k);
+      outer.add(inner);
+      return outer;
+    },
+  };
+}
+
 /** トレイに並ぶ順（タブの中ではこの順） */
-export const FOODS: FoodDef[] = [...STAPLE, ...OKAZU, ...SIDE, ...EXTRA];
+export const FOODS: FoodDef[] = [...STAPLE, ...OKAZU, ...SIDE, ...EXTRA].map(sized);
 
 export const FOOD_BY_ID = new Map(FOODS.map((f) => [f.id, f]));
 

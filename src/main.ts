@@ -146,12 +146,13 @@ function startPlay(): void {
     banner.classList.remove('clear');
   }
   knownCombos = new Set();
-  comboQueue.length = 0;
+  resetCombos();
   updateHud();
   applyPhase(game.phase);
 }
 
 function toTitle(): void {
+  resetCombos();
   $('result').classList.add('hidden');
   $('hud').classList.add('hidden');
   $('title').classList.remove('hidden');
@@ -330,7 +331,10 @@ function applyPhase(phase: 'rice' | 'okazu'): void {
   updateInsets();
 }
 game.onPhase = applyPhase;
-game.onRiceChange = updateRiceBar;
+game.onRiceChange = () => {
+  updateRiceBar();
+  if (game.mode === 'play') updateHud();
+};
 
 $('rice-next').addEventListener('click', () => {
   sfx.select();
@@ -376,7 +380,7 @@ function updateHud(): void {
   $('cam-reset').classList.toggle('hidden', game.mode !== 'play' || !game.isCameraMoved);
 
   // 5色のチップ
-  const defs = game.placed.map((p) => p.def);
+  const defs = game.liveDefs; // ごはんの段階で詰めたごはんも含める
   const shares = colorShares(defs);
   for (const col of COLORS) $(`dot-${col}`).classList.toggle('on', shares[col] >= 0.05);
 
@@ -418,6 +422,7 @@ function updateHud(): void {
 
 let knownCombos = new Set<string>();
 const comboQueue: string[] = [];
+let comboTimer = 0;
 let comboBusy = false;
 
 function enqueueCombo(name: string): void {
@@ -439,7 +444,17 @@ function drainCombo(): void {
   el.classList.add('go');
   sfx.combo();
   game.burstCombo();
-  setTimeout(drainCombo, 1450);
+  comboTimer = window.setTimeout(drainCombo, 1450);
+}
+
+/** 順番待ちのコンボと表示中の演出を止める（新しく始めるとき・タイトルへ戻るとき） */
+function resetCombos(): void {
+  comboQueue.length = 0;
+  clearTimeout(comboTimer);
+  comboBusy = false;
+  const el = $('combo');
+  el.classList.remove('go');
+  el.textContent = '';
 }
 
 // 置くのをやめる／取り除く領域（下のトレイ）

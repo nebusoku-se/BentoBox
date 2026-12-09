@@ -1183,6 +1183,11 @@ export class Game {
   // ---------- ごはん（最初に詰める） ----------
 
   /** 置いた食材とごはんをまとめたもの（採点・フタの高さ用） */
+  /** 今入っている食材（ごはんを含む）。コンボや色の表示用 */
+  get liveDefs(): FoodDef[] {
+    return this.allItems.map((p) => p.def);
+  }
+
   private get allItems(): Placed[] {
     return this.riceItem ? [this.riceItem, ...this.placed] : this.placed;
   }
