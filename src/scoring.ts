@@ -234,7 +234,7 @@ export function scoreBento(input: ScoreInput): ScoreResult {
     let t: string;
     if (spilled > 0) t = `箱の外にこぼれた（${spilled}個）`;
     else if (overflow > 0) t = `フチからはみ出し（${overflow}個）`;
-    else if (f < 0.7) t = `すき間が多い（${Math.round(f * 100)}%）。「ぎゅっ」で詰めよう`;
+    else if (f < 0.7) t = `すき間が多い（${Math.round(f * 100)}%）。「つまむ」で置き直そう`;
     else t = '詰め込みすぎ';
     tips.push({ cat: '詰込み度', text: t });
   }

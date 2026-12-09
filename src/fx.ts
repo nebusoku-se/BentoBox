@@ -1,4 +1,4 @@
-// 3D空間の軽いパーティクル演出（ぽこっ・むぎゅ・コンボ）
+// 3D空間の軽いパーティクル演出（ぽこっ・コンボ）
 import * as THREE from 'three';
 
 interface Particle {
@@ -96,26 +96,6 @@ export class Fx {
         0.18 + Math.random() * 0.12,
         0.34 + Math.random() * 0.12,
         -16,
-      );
-    }
-  }
-
-  /** ぎゅっと押し込んだときの「むにっ」 */
-  squish(x: number, y: number, z: number): void {
-    for (let i = 0; i < 4; i++) {
-      const a = (i / 4) * Math.PI * 2 + Math.random() * 0.8;
-      const sp = 2.5 + Math.random() * 1.8;
-      this.spawn(
-        x + Math.cos(a) * 0.6,
-        y + 0.4,
-        z + Math.sin(a) * 0.6,
-        Math.cos(a) * sp,
-        2.0 + Math.random() * 1.5,
-        Math.sin(a) * sp,
-        '#ff9a62',
-        0.16 + Math.random() * 0.08,
-        0.28 + Math.random() * 0.1,
-        -12,
       );
     }
   }

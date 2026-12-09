@@ -145,9 +145,9 @@ export const THEMES: Theme[] = [
   {
     id: 'gisshiri',
     name: 'ぎっしり職人',
-    hint: '詰込み度 23点以上。ぎゅっと押し込もう',
+    hint: '詰込み度 23点以上。すき間を埋めよう',
     judge: (r) => r.packing >= 23,
-    progress: () => ({ done: false, text: 'すき間なく「ぎゅっ」と押し込もう' }),
+    progress: () => ({ done: false, text: 'つまんで置き直して、すき間を埋めよう' }),
   },
   {
     id: 'tomato',

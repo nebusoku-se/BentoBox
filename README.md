@@ -33,7 +33,7 @@ npm run dev
 | `src/config.ts` | 調整値（上限数・重力・はみ出し判定など） |
 | `src/foods/` | 食材。`kit.ts`（型と共通の道具）、`body.ts`（物理）、`staple.ts` / `okazu.ts` / `side.ts` / `extra.ts`（カテゴリごとの定義）、`index.ts`（一覧） |
 | `src/boxes.ts` | 弁当箱 4 種の見た目と物理（壁・床・仕切り・フタ） |
-| `src/game.ts` | 配置・着地予測・ぎゅっ・カメラ・撮影 |
+| `src/game.ts` | 配置・着地予測・つまむ（置き直し）・カメラ・撮影 |
 | `src/rice.ts` / `src/foods/riceSlab.ts` | 敷き詰めるごはん（大きさを決め、箱の内側の形で切り抜いた板を底に敷く） |
 | `src/measure.ts` | 採点のための計測（はみ出し・こぼれ・詰まり具合） |
 | `src/lid.ts` | 完成時のフタの動き |

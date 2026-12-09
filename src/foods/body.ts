@@ -59,13 +59,6 @@ function addShapes(body: CANNON.Body, def: FoodDef, k: number): void {
   }
 }
 
-/** 当たり判定の大きさを変える（押し込みで縮める・戻す） */
-export function setBodyScale(body: CANNON.Body, def: FoodDef, k: number): void {
-  while (body.shapes.length) body.removeShape(body.shapes[0]);
-  addShapes(body, def, k);
-  body.updateMassProperties();
-}
-
 export function makeBody(def: FoodDef, material: CANNON.Material): CANNON.Body {
   const body = new CANNON.Body({
     mass: def.mass,

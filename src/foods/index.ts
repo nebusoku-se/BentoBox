@@ -57,7 +57,7 @@ function sized(def: FoodDef): FoodDef {
     mass: def.mass * k ** 3,
     shapes: () => def.shapes().map((s) => scaleShape(s, k)),
     build: () => {
-      // 外側の入れ物の大きさは、押し込みなどの演出で書き換わるので、中身だけ拡大する
+      // 外側の入れ物は位置・向きの同期に使うので、中身だけ拡大する
       const outer = new THREE.Group();
       const inner = def.build();
       inner.scale.multiplyScalar(k);

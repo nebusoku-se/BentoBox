@@ -95,7 +95,7 @@ export function roll(pitch = 1): void {
   noise(t, 0.025, 0.05, 'bandpass', 3000 * pitch, 3);
 }
 
-/** 押し込みの「むぎゅ」 */
+/** 「むぎゅ」（ごはんを動かしたときなど） */
 export function squish(): void {
   const c = ready();
   if (!c) return;

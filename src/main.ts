@@ -167,11 +167,13 @@ function toTitle(): void {
 const tray = $('tray');
 const foodBtns = new Map<string, HTMLButtonElement>();
 
-// 押し込みツール・視点リセット
-const pushBtn = $<HTMLButtonElement>('push');
-pushBtn.addEventListener('click', () => {
+// つまむ（置いた食材を置き直す）・視点リセット
+const pickBtn = $<HTMLButtonElement>('pick');
+pickBtn.addEventListener('click', () => {
   sfx.initAudio();
-  setPush(!game.pushMode);
+  sfx.select();
+  selectFood(null);
+  setHint(PICK_HINT);
 });
 $('cam-reset').addEventListener('click', () => {
   sfx.initAudio();
@@ -180,17 +182,11 @@ $('cam-reset').addEventListener('click', () => {
   $('cam-reset').classList.add('hidden');
 });
 
-function setPush(on: boolean): void {
-  if (on) selectFood(null);
-  game.setPushMode(on);
-  pushBtn.classList.toggle('on', on);
-  if (on) {
-    sfx.select();
-    setHint('食材を長押しでぎゅっ／下へドラッグで取り除く');
-  } else if (game.mode === 'play' && !game.selected) {
-    setHint(isMouse ? '箱の外をドラッグすると視点が回る' : '箱の外をなぞると視点が回る');
-  }
-}
+const PICK_HINT = '置いた食材をつまんで置き直せる／トレイへ運ぶと取り除く';
+game.onHold = (holding) => {
+  setHint(holding ? 'つまんだ：動かして離すと置き直す（回転もOK）' : PICK_HINT);
+  updateHud();
+};
 
 // カテゴリのタブ
 const TABS: { cat: Food['category']; label: string }[] = [
@@ -324,7 +320,7 @@ function applyPhase(phase: 'rice' | 'okazu'): void {
   const rice = phase === 'rice';
   $('rice-bar').classList.toggle('hidden', !rice);
   document.querySelector('.bottombar')!.classList.toggle('hidden', rice);
-  $('push').classList.toggle('hidden', rice);
+  $('pick').classList.toggle('hidden', rice);
   $('finish').classList.toggle('hidden', rice);
   if (rice) setHint('アイコンをドラッグして、ごはんの大きさを決めよう');
   else setHint('下のトレイから食材を選んでね');
@@ -352,7 +348,6 @@ $('rice-none').addEventListener('click', () => {
 
 function selectFood(def: FoodDef | null): void {
   game.select(def);
-  if (def) pushBtn.classList.remove('on');
   for (const [id, b] of foodBtns) b.classList.toggle('on', id === def?.id);
   if (def?.category === 'ソース') {
     sfx.select();
@@ -365,8 +360,8 @@ function selectFood(def: FoodDef | null): void {
         ? `${def.name}：クリックで置く／R 横回転・T 縦回転／箱の外で視点回転`
         : `${def.name}：タップで置く／箱の外をなぞると視点が回る`,
     );
-  } else if (game.mode === 'play' && !game.pushMode) {
-    setHint(isMouse ? '箱の外をドラッグすると視点が回る' : '箱の外をなぞると視点が回る');
+  } else if (game.mode === 'play') {
+    setHint(PICK_HINT);
   }
   updateHud();
 }
@@ -378,7 +373,8 @@ function updateHud(): void {
   c.classList.toggle('full', game.full);
   $<HTMLButtonElement>('undo').disabled = !game.canUndo;
   $<HTMLButtonElement>('redo').disabled = !game.canRedo;
-  const rotatable = !!game.selected && game.selected.category !== 'ソース';
+  const rotatable = game.holding || (!!game.selected && game.selected.category !== 'ソース');
+  pickBtn.classList.toggle('on', !game.selected);
   $<HTMLButtonElement>('rotate').disabled = !rotatable;
   $<HTMLButtonElement>('tilt').disabled = !rotatable;
   $('rotate').querySelector('span')!.textContent = `横 ${game.rotationDeg}°`;
@@ -465,11 +461,11 @@ function resetCombos(): void {
 
 // 置くのをやめる／取り除く領域（下のトレイ）
 game.cancelRect = () => document.querySelector('.bottombar')?.getBoundingClientRect() ?? null;
-let dragCancelMode: 'drag' | 'push' = 'drag';
+let dragCancelMode: 'drag' | 'hold' = 'drag';
 game.onPlaceDrag = (state) => {
   const z = $('cancel-zone');
-  if (state === 'drag' || state === 'push') dragCancelMode = state;
-  z.textContent = dragCancelMode === 'push' ? 'ここで離すと取り除く' : 'ここで離すと取りやめ';
+  if (state === 'drag' || state === 'hold') dragCancelMode = state;
+  z.textContent = dragCancelMode === 'hold' ? 'ここで離すと取り除く' : 'ここで離すと取りやめ';
   z.classList.toggle('show', state !== 'none');
   z.classList.toggle('hot', state === 'cancel');
 };
@@ -528,12 +524,11 @@ window.addEventListener('keydown', (e) => {
   else if (e.key === 'z' && (e.ctrlKey || e.metaKey)) game.undo();
   else if (e.key === 'Escape') {
     selectFood(null);
-    setPush(false);
   }
 });
 
 function finish(): void {
-  setPush(false);
+  selectFood(null);
   if (!game.finish()) return;
   for (const b of foodBtns.values()) b.classList.remove('on');
   $('hud').classList.add('hidden');

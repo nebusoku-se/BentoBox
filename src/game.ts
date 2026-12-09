@@ -12,7 +12,6 @@ import {
   riceSlabBody,
   riceSlabGeometry,
   riceSlabMat,
-  setBodyScale,
   type FoodDef,
   type P2,
 } from './foods';
@@ -22,16 +21,20 @@ import { sauceRibbon, TOPPING_STYLE, toppingMaterial, toppingPiece } from './foo
 /** ソース・薬味 1 回分の見た目（くっついた食材などの子になる） */
 type DecoPart = { mesh: THREE.Mesh; parent: THREE.Object3D };
 /** 戻す・進むの単位 */
-type Action = { kind: 'food'; p: Placed } | { kind: 'deco'; def: FoodDef; parts: DecoPart[] };
+type Move = { kind: 'move'; p: Placed; pos: CANNON.Vec3; quat: CANNON.Quaternion };
+type Action =
+  { kind: 'food'; p: Placed } | { kind: 'deco'; def: FoodDef; parts: DecoPart[] } | Move;
 type RedoItem =
   | {
       kind: 'food';
+      p: Placed;
       def: FoodDef;
       obj: THREE.Object3D;
       pos: CANNON.Vec3;
       quat: CANNON.Quaternion;
     }
-  | { kind: 'deco'; def: FoodDef; parts: DecoPart[] };
+  | { kind: 'deco'; def: FoodDef; parts: DecoPart[] }
+  | Move;
 import * as sfx from './audio';
 import type { ScoreInput } from './scoring';
 import { measureBento } from './measure';
@@ -46,9 +49,6 @@ interface Placed {
   body: CANNON.Body;
   lastSound: number;
   lastRoll: number;
-  /** 見た目と当たり判定の大きさ（押し込むと縮み、離すと戻る） */
-  scale: number;
-  bodyScale: number;
   /** ほぼ静止している時間（細かい震えが続く食材を眠らせるため） */
   still: number;
 }
@@ -142,9 +142,11 @@ export class Game {
   private lidAnim: LidAnim | null = null;
   /** ここで指を離すと置くのをやめる領域（画面座標） */
   cancelRect: (() => DOMRect | null) | null = null;
-  /** 配置・押し込みドラッグの状態が変わったとき */
-  onPlaceDrag: ((state: 'none' | 'drag' | 'push' | 'cancel') => void) | null = null;
-  /** 押し込みから取り除いたとき */
+  /** 配置・つまんだ食材のドラッグの状態が変わったとき */
+  onPlaceDrag: ((state: 'none' | 'drag' | 'hold' | 'cancel') => void) | null = null;
+  /** 置いた食材をつまんだ・置いたとき（表示の更新用） */
+  onHold: ((holding: boolean) => void) | null = null;
+  /** つまんだ食材を取り除いたとき */
   onRemove: (() => void) | null = null;
 
   private ghost: THREE.Object3D | null = null;
@@ -184,17 +186,18 @@ export class Game {
   private replaceT = 0;
   private overCancel = false;
   private dragMoved = false;
-  /** 押し込みモード */
-  pushMode = false;
-  /** 押し込み中の食材と、指の位置（水平面上） */
-  private pressed: Placed | null = null;
-  private pressTo: { x: number; z: number } | null = null;
-  /** 押したまま動かした距離（一定ごとに「むにっ」と鳴らす） */
-  private pressTravel = 0;
-  private pressLast: { x: number; z: number } | null = null;
-  /** この時刻まではまわりの食材が飛ばないよう速さを抑える */
+  /** つまんで持ち上げている、置いた食材（離すと置き直す） */
+  private held: {
+    p: Placed;
+    pos: CANNON.Vec3;
+    quat: CANNON.Quaternion;
+    base: THREE.Quaternion;
+    steps: [number, number];
+  } | null = null;
+  /** この押下でつまみ上げた（動かさずに離したら、浮かせたまま待つ） */
+  private pickedNow = false;
+  /** この時刻までは、まわりの食材が飛ばないよう速さを抑える（ごはんを敷き直したとき） */
   private calmUntil = 0;
-  private pusher: THREE.Mesh;
   private marker: THREE.Mesh;
   /** 着地予測：落ちて最初に止まる位置の半透明の影と、そこまでの点線 */
   private landing: THREE.Object3D | null = null;
@@ -210,8 +213,6 @@ export class Game {
   private fx = new Fx();
   private foodMat = new CANNON.Material('food');
   private boxMat = new CANNON.Material('box');
-  /** ぎゅっで押している食材だけ滑りやすくする（強く押しつけても横に動かせるように） */
-  private slipMat = new CANNON.Material('slip');
   private cam: Cam = { yaw: 0, pitch: TITLE_PITCH, dist: 60 };
   private camGoal: Cam = { yaw: 0, pitch: TITLE_PITCH, dist: 60 };
   private time = 0;
@@ -221,7 +222,7 @@ export class Game {
     id: number;
     x: number;
     y: number;
-    kind: 'cam' | 'place' | 'push' | 'rice' | 'deco';
+    kind: 'cam' | 'place' | 'rice' | 'deco';
   } | null = null;
   private raycaster = new THREE.Raycaster();
   private rayResult = new CANNON.RaycastResult();
@@ -244,12 +245,6 @@ export class Game {
     this.world.addContactMaterial(
       new CANNON.ContactMaterial(this.foodMat, this.boxMat, { friction: 0.45, restitution: 0.12 }),
     );
-    for (const m of [this.foodMat, this.boxMat]) {
-      this.world.addContactMaterial(
-        new CANNON.ContactMaterial(this.slipMat, m, { friction: 0.04, restitution: 0 }),
-      );
-    }
-    this.world.addEventListener('preStep', () => this.drivePress());
     const ground = new CANNON.Body({ mass: 0, material: this.boxMat });
     ground.addShape(new CANNON.Plane());
     ground.quaternion.setFromEuler(-Math.PI / 2, 0, 0);
@@ -273,21 +268,6 @@ export class Game {
     this.guide.visible = false;
     this.stage.scene.add(this.guide);
     this.stage.scene.add(this.fx.group);
-
-    // 押し込みの目印（指先の丸）
-    this.pusher = new THREE.Mesh(
-      new THREE.SphereGeometry(1, 24, 12, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, 0.35, 1),
-      new THREE.MeshStandardMaterial({
-        color: '#ff9a62',
-        roughness: 0.5,
-        transparent: true,
-        opacity: 0.75,
-        depthWrite: false,
-      }),
-    );
-    this.pusher.renderOrder = 3;
-    this.pusher.visible = false;
-    this.stage.scene.add(this.pusher);
 
     // ごはんのつまみ（壁や食材の陰でも見えるよう、いつも手前に描く）
     this.riceCorner = gripSprite('resize');
@@ -414,14 +394,8 @@ export class Game {
 
   // ---------- 食材の操作 ----------
 
-  setPushMode(on: boolean): void {
-    if (on) this.select(null);
-    this.pushMode = on;
-    this.endPress();
-  }
-
   select(def: FoodDef | null): void {
-    if (def) this.pushMode = false;
+    this.putBack();
     if (this.ghost) {
       this.ghost.removeFromParent();
       this.ghost = null;
@@ -503,13 +477,17 @@ export class Game {
   }
 
   undo(): void {
+    this.putBack();
     const a = this.history.pop();
     if (!a) return;
-    if (a.kind === 'food') {
+    if (a.kind === 'move') {
+      this.redoStack.push(this.swapMove(a));
+    } else if (a.kind === 'food') {
       const i = this.placed.indexOf(a.p);
       if (i >= 0) this.placed.splice(i, 1);
       this.redoStack.push({
         kind: 'food',
+        p: a.p,
         def: a.p.def,
         obj: a.p.obj,
         pos: a.p.body.position.clone(),
@@ -527,9 +505,13 @@ export class Game {
 
   /** 戻したものを、戻す前の位置・向きに置き直す（食材にかかったソースも一緒に戻る） */
   redo(): void {
+    this.putBack();
     const r = this.redoStack.pop();
     if (!r) return;
-    if (r.kind === 'food') {
+    if (r.kind === 'move') {
+      if (!this.placed.includes(r.p)) return;
+      this.history.push(this.swapMove(r));
+    } else if (r.kind === 'food') {
       if (this.full) {
         this.redoStack.push(r);
         return;
@@ -540,9 +522,11 @@ export class Game {
       this.world.addBody(body);
       r.obj.position.set(r.pos.x, r.pos.y, r.pos.z);
       r.obj.quaternion.set(r.quat.x, r.quat.y, r.quat.z, r.quat.w);
-      r.obj.scale.set(1, 1, 1);
       this.stage.scene.add(r.obj);
-      this.history.push({ kind: 'food', p: this.addPlaced(r.def, r.obj, body) });
+      const np = this.addPlaced(r.def, r.obj, body);
+      this.history.push({ kind: 'food', p: np });
+      // 置き直しの「進む」は、新しく作り直した方を動かす
+      for (const m of this.redoStack) if (m.kind === 'move' && m.p === r.p) m.p = np;
       this.wakeAll();
     } else {
       for (const pt of r.parts) pt.parent.add(pt.mesh);
@@ -552,8 +536,25 @@ export class Game {
     this.onChange?.();
   }
 
+  /** 置き直しを入れ替える（戻す・進むの両方で使う）。逆向きの記録を返す */
+  private swapMove(m: Move): Move {
+    const b = m.p.body;
+    const back: Move = {
+      kind: 'move',
+      p: m.p,
+      pos: b.position.clone(),
+      quat: b.quaternion.clone(),
+    };
+    b.position.copy(m.pos);
+    b.quaternion.copy(m.quat);
+    b.velocity.setZero();
+    b.angularVelocity.setZero();
+    this.wakeAll();
+    return back;
+  }
+
   reset(): void {
-    if (this.history.length === 0) return;
+    if (this.history.length === 0 && !this.held) return;
     this.clearFoods();
     sfx.whoosh();
     this.onChange?.();
@@ -590,6 +591,8 @@ export class Game {
         new THREE.Quaternion().setFromAxisAngle(axis, this.pitchStep * CONFIG.rotateStep),
       );
     }
+    // つまんだ食材は、今の向きを基準に回す
+    if (this.held) q.multiply(this.held.base);
     return q;
   }
 
@@ -648,8 +651,10 @@ export class Game {
   private drop(): boolean {
     const g = this.ghost;
     const def = this.selected;
-    if (!g || !def || !g.visible || this.overCancel) return false;
+    if (!g || !g.visible || this.overCancel) return false;
     if (this.mode !== 'play' && this.mode !== 'title') return false;
+    if (this.held) return this.dropHeld();
+    if (!def) return false;
     if (this.full) return false;
     if (def.id === 'rice') return false; // ごはんはごはんの段階で敷く
     const body = makeBody(def, this.foodMat);
@@ -673,6 +678,123 @@ export class Game {
     return true;
   }
 
+  // ---------- つまむ（置いた食材を持ち上げて置き直す） ----------
+
+  get holding(): boolean {
+    return !!this.held;
+  }
+
+  /** 指の下の置いた食材をつまみ上げ、ゴーストとして浮かせる */
+  private pickUp(e: PointerEvent): boolean {
+    if (!this.pointerHit(e)) return false;
+    const p = this.placed.find((q) => q.body === this.rayResult.body);
+    if (!p) return false;
+    const body = p.body;
+    const i = this.placed.indexOf(p);
+    this.placed.splice(i, 1);
+    this.world.removeBody(body);
+    this.wakeAll();
+    const base = new THREE.Quaternion(
+      body.quaternion.x,
+      body.quaternion.y,
+      body.quaternion.z,
+      body.quaternion.w,
+    );
+    this.held = {
+      p,
+      pos: body.position.clone(),
+      quat: body.quaternion.clone(),
+      base,
+      steps: [this.yawStep, this.pitchStep],
+    };
+    this.yawStep = 0;
+    this.pitchStep = 0;
+    // 着地の影：同じ形を半透明で
+    this.landing = p.def.build();
+    this.landing.traverse((o) => {
+      if (o instanceof THREE.Mesh) {
+        o.material = this.landingMat;
+        o.castShadow = false;
+        o.receiveShadow = false;
+        o.renderOrder = 1;
+      }
+    });
+    this.landing.visible = false;
+    this.stage.scene.add(this.landing);
+    this.ghost = p.obj;
+    this.ghostTarget.copy(base);
+    this.ghostHiddenUntil = 0;
+    this.placeGhost(body.position.x, body.position.z);
+    sfx.select();
+    buzz(10);
+    this.onHold?.(true);
+    return true;
+  }
+
+  /** つまんでいた食材を、ゴーストの位置から落として置き直す */
+  private dropHeld(): boolean {
+    const h = this.held;
+    const g = this.ghost;
+    if (!h || !g) return false;
+    const b = h.p.body;
+    const q = this.ghostTarget;
+    b.position.set(g.position.x, this.ghostBaseY, g.position.z);
+    b.quaternion.set(q.x, q.y, q.z, q.w);
+    b.velocity.set(0, -6, 0);
+    b.angularVelocity.setZero();
+    this.world.addBody(b);
+    b.wakeUp();
+    g.quaternion.copy(q);
+    this.placed.push(h.p);
+    this.history.push({ kind: 'move', p: h.p, pos: h.pos, quat: h.quat });
+    this.redoStack = [];
+    this.endHold();
+    this.onChange?.();
+    return true;
+  }
+
+  /** つまむのをやめて、元の位置へそのまま戻す */
+  private putBack(): void {
+    const h = this.held;
+    if (!h) return;
+    const b = h.p.body;
+    b.position.copy(h.pos);
+    b.quaternion.copy(h.quat);
+    b.velocity.setZero();
+    b.angularVelocity.setZero();
+    this.world.addBody(b);
+    this.placed.push(h.p);
+    h.p.obj.position.set(h.pos.x, h.pos.y, h.pos.z);
+    h.p.obj.quaternion.set(h.quat.x, h.quat.y, h.quat.z, h.quat.w);
+    this.endHold();
+  }
+
+  /** つまんでいた食材を取り除く（下のトレイへ捨てたとき） */
+  private discardHeld(): void {
+    const h = this.held;
+    if (!h) return;
+    h.p.obj.removeFromParent();
+    this.history = this.history.filter((a) => !('p' in a && a.p === h.p));
+    this.redoStack = this.redoStack.filter((a) => !('p' in a && a.p === h.p));
+    this.endHold();
+    this.wakeAll();
+  }
+
+  private endHold(): void {
+    const h = this.held;
+    if (!h) return;
+    [this.yawStep, this.pitchStep] = h.steps;
+    this.held = null;
+    this.ghost = null;
+    this.ghostXZ = null;
+    this.landing?.removeFromParent();
+    this.landing = null;
+    this.marker.visible = false;
+    this.guide.visible = false;
+    this.ghostTarget.copy(this.ghostQuat());
+    this.onHold?.(false);
+  }
+
   /** 置いた食材として登録する（着地の音・粒の演出つき） */
   private addPlaced(def: FoodDef, obj: THREE.Object3D, body: CANNON.Body): Placed {
     const p: Placed = {
@@ -681,8 +803,6 @@ export class Game {
       body,
       lastSound: -1,
       lastRoll: 0,
-      scale: 1,
-      bodyScale: 1,
       still: 0,
     };
     body.addEventListener('collide', (e: { contact: CANNON.ContactEquation }) => {
@@ -701,12 +821,12 @@ export class Game {
   }
 
   private removePlaced(p: Placed): void {
-    if (this.pressed === p) this.endPress();
     this.world.removeBody(p.body);
     p.obj.removeFromParent();
   }
 
   private clearFoods(): void {
+    if (this.held) this.discardHeld();
     // 箱やごはんにかけたソースも片づける（食材にかけた分は食材と一緒に消える）
     for (const a of this.history) {
       if (a.kind === 'deco') for (const pt of a.parts) pt.parent.remove(pt.mesh);
@@ -737,15 +857,20 @@ export class Game {
         return;
       }
       // 箱の外（フチから少し離れた所）を触ったら、食材を持っていても視点を回す
-      let kind: 'place' | 'push' | 'cam' | 'deco' = 'cam';
+      // 何も持っていなければ、置いた食材をつまみ上げる
+      let kind: 'place' | 'cam' | 'deco' = 'cam';
+      this.pickedNow = false;
       if (this.selected?.category === 'ソース') kind = this.inCameraZone(e) ? 'cam' : 'deco';
-      else if (this.selected) kind = this.inCameraZone(e) ? 'cam' : 'place';
-      else if (this.pushMode) kind = this.startPress(e) ? 'push' : 'cam';
+      else if (this.selected || this.held) kind = this.inCameraZone(e) ? 'cam' : 'place';
+      else if (this.pickUp(e)) {
+        kind = 'place';
+        this.pickedNow = true;
+      }
       this.drag = { id: e.pointerId, x: e.clientX, y: e.clientY, kind };
       this.overCancel = false;
       this.dragMoved = false;
       if (kind === 'cam') this.onCamDrag?.(true);
-      if (kind === 'place') this.pointerToGhost(e);
+      if (kind === 'place' && !this.pickedNow) this.pointerToGhost(e);
       if (kind === 'deco') this.startStroke(e);
     });
     c.addEventListener('pointermove', (e) => {
@@ -755,16 +880,6 @@ export class Game {
           this.moveRiceDrag(e);
         } else if (this.drag.kind === 'deco') {
           this.moveStroke(e);
-        } else if (this.drag.kind === 'push') {
-          this.movePress(e);
-          const r = this.cancelRect?.();
-          this.overCancel =
-            !!r &&
-            e.clientX >= r.left &&
-            e.clientX <= r.right &&
-            e.clientY >= r.top &&
-            e.clientY <= r.bottom;
-          this.onPlaceDrag?.(this.overCancel ? 'cancel' : 'push');
         } else if (this.drag.kind === 'cam') {
           const dx = e.clientX - this.drag.x;
           const dy = e.clientY - this.drag.y;
@@ -789,16 +904,17 @@ export class Game {
           if (this.overCancel) {
             if (this.ghost) this.ghost.visible = false;
             this.marker.visible = false;
-          } else {
+          } else if (this.dragMoved || !this.pickedNow) {
             this.pointerToGhost(e);
           }
-          if (this.dragMoved) this.onPlaceDrag?.(this.overCancel ? 'cancel' : 'drag');
+          if (this.dragMoved) {
+            this.onPlaceDrag?.(this.overCancel ? 'cancel' : this.held ? 'hold' : 'drag');
+          }
         }
       } else if (
         !this.drag &&
         e.pointerType === 'mouse' &&
-        this.selected &&
-        this.selected.category !== 'ソース'
+        (this.held || (this.selected && this.selected.category !== 'ソース'))
       ) {
         if (!this.inCameraZone(e)) this.pointerToGhost(e);
       }
@@ -810,24 +926,19 @@ export class Game {
       if (kind === 'rice') this.endRiceDrag();
       if (kind === 'deco') this.endStroke();
       if (kind === 'cam') this.onCamDrag?.(false);
-      if (kind === 'push') {
-        const target = this.pressed;
-        const remove = this.overCancel && e.type === 'pointerup' && !!target;
-        this.endPress(!remove);
-        if (remove && target) {
-          const idx = this.placed.indexOf(target);
-          if (idx >= 0) this.placed.splice(idx, 1);
-          this.history = this.history.filter((a) => !(a.kind === 'food' && a.p === target));
-          this.removePlaced(target);
-          this.wakeAll();
+      if (kind === 'place') {
+        if (this.overCancel && e.type === 'pointerup' && this.held) {
+          // つまんだ食材を下のトレイへ：取り除く
+          this.discardHeld();
           sfx.undo();
           this.onRemove?.();
           this.onChange?.();
-        }
-        this.onPlaceDrag?.('none');
-      }
-      if (kind === 'place') {
-        if (this.overCancel || e.type !== 'pointerup') {
+        } else if (this.held && this.pickedNow && (this.overCancel || e.type !== 'pointerup')) {
+          this.putBack();
+        } else if (this.held && this.pickedNow && !this.dragMoved) {
+          // つまんだだけ：浮かせたまま。回転ボタンで向きを変えてから、タップした所へ置ける
+          this.placeGhost(this.ghostXZ?.x ?? 0, this.ghostXZ?.z ?? 0);
+        } else if (this.overCancel || e.type !== 'pointerup') {
           // 取り下げ：元の位置に浮かべ直す
           this.overCancel = false;
           if (e.type === 'pointerup') sfx.undo();
@@ -843,7 +954,7 @@ export class Game {
     c.addEventListener('pointercancel', end);
     c.addEventListener('contextmenu', (e) => {
       e.preventDefault();
-      if (this.mode === 'play' && this.selected) this.rotate();
+      if (this.mode === 'play' && (this.selected || this.held)) this.rotate();
     });
   }
 
@@ -878,138 +989,11 @@ export class Game {
     return { x: h.x, y: h.y, z: h.z };
   }
 
-  // ---------- 押し込み ----------
-  // 指の下の食材を1つだけつかみ、縮めながら指の方へゆっくり沈める。
-  // 離すとじわっと元の大きさに戻り、隙間にはまる。
-
-  private startPress(e: PointerEvent): boolean {
-    if (!this.pointerHit(e)) return false;
-    const body = this.rayResult.body;
-    const p = this.placed.find((q) => q.body === body);
-    if (!p) return false;
-    if (p.body.mass === 0) return false; // 敷いたごはんは動かさない
-    this.pressed = p;
-    p.body.material = this.slipMat;
-    // 滑りやすくして押しつけると回り出して止まらないので、押している間は回転を止める
-    p.body.fixedRotation = true;
-    p.body.angularVelocity.setZero();
-    p.body.updateMassProperties();
-    this.pressTo = { x: p.body.position.x, z: p.body.position.z };
-    this.pressTravel = 0;
-    this.pressLast = { ...this.pressTo };
-    sfx.squish();
-    this.fx.squish(p.body.position.x, p.body.position.y, p.body.position.z);
-    buzz(15);
-    this.onPlaceDrag?.('push');
-    return true;
-  }
-
-  /** 指の先が箱の外（フチから少し離れた所）か */
+  /** 箱の外（フチから少し離れた所）か */
   private inCameraZone(e: PointerEvent): boolean {
     const h = this.pointerHit(e);
     if (!h) return true;
     return !this.bento.contains(h.x, h.z, this.bento.def.wall + 1.2);
-  }
-
-  private movePress(e: PointerEvent): void {
-    const p = this.pressed;
-    if (!p) return;
-    const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -p.body.position.y);
-    const v = this.pointerRay(e).intersectPlane(plane, new THREE.Vector3());
-    if (v) this.pressTo = { x: v.x, z: v.z };
-  }
-
-  private endPress(playSound = true): void {
-    if (this.pressed) {
-      const b = this.pressed.body;
-      b.material = this.foodMat;
-      b.fixedRotation = false;
-      b.angularVelocity.setZero();
-      b.updateMassProperties();
-      this.calmUntil = this.time + 0.9;
-      if (playSound) sfx.squish();
-    }
-    this.pressed = null;
-    this.pressTo = null;
-    this.pusher.visible = false;
-  }
-
-  /**
-   * 押している食材を指の方へ動かし、下へ押しつける。
-   * 物理の細かい 1 ステップごとに呼ぶ（1 コマに 1 回だと、残りのステップで摩擦に止められる）
-   */
-  private drivePress(): void {
-    const p = this.pressed;
-    if (!p || !this.pressTo || this.mode !== 'play') return;
-    const b = p.body;
-    // 指が箱の外へ出ても、引っぱるのは箱の内側まで（壁を突き抜けないように）
-    let tx = this.pressTo.x;
-    let tz = this.pressTo.z;
-    for (let i = 0; i < 12 && !this.bento.contains(tx, tz, -1); i++) {
-      tx *= 0.9;
-      tz *= 0.9;
-    }
-    const MAX = 10;
-    let vx = (tx - b.position.x) * 9;
-    let vz = (tz - b.position.z) * 9;
-    const l = Math.hypot(vx, vz);
-    if (l > MAX) {
-      vx *= MAX / l;
-      vz *= MAX / l;
-    }
-    b.velocity.x += (vx - b.velocity.x) * 0.5;
-    b.velocity.z += (vz - b.velocity.z) * 0.5;
-    // 下への押しつけは「力」で（速度を上書きすると床を突き抜ける）
-    b.applyForce(new CANNON.Vec3(0, -b.mass * 220, 0), b.position);
-    b.angularVelocity.setZero();
-  }
-
-  private applyPush(dt: number): void {
-    const p = this.pressed;
-    if (p && this.pressTo) {
-      const b = p.body;
-      b.wakeUp();
-      p.scale = Math.max(0.7, p.scale - dt * 1.8);
-      // 動かした距離に応じて「むにっ」と鳴らし、少し震わせる
-      if (this.pressLast) {
-        this.pressTravel += Math.hypot(
-          b.position.x - this.pressLast.x,
-          b.position.z - this.pressLast.z,
-        );
-      }
-      this.pressLast = { x: b.position.x, z: b.position.z };
-      if (this.pressTravel > 1.3) {
-        this.pressTravel = 0;
-        sfx.squish();
-        this.fx.squish(b.position.x, b.position.y, b.position.z);
-        buzz(8);
-      }
-      const top = new THREE.Box3().setFromObject(p.obj).max.y;
-      const pulse = 1 + Math.sin(this.time * 16) * 0.08;
-      this.pusher.position.set(b.position.x, top + 0.1, b.position.z);
-      this.pusher.scale.set(1.1 * pulse, 1, 1.1 * pulse);
-      this.pusher.visible = true;
-    }
-    const calm = !!p || this.time < this.calmUntil;
-    for (const q of this.placed) {
-      if (q !== p && q.scale < 1) {
-        q.scale = Math.min(1, q.scale + dt * 0.9);
-        q.body.wakeUp();
-      }
-      if (Math.abs(q.scale - q.bodyScale) > 0.02 || (q.scale === 1 && q.bodyScale !== 1)) {
-        setBodyScale(q.body, q.def, q.scale);
-        q.bodyScale = q.scale;
-      }
-      if (calm && q !== p) {
-        // まわりが吹っ飛ばないように
-        const v = q.body.velocity;
-        const s = v.length();
-        if (s > 4) v.scale(4 / s, v);
-        const w = q.body.angularVelocity;
-        const ws = w.length();
-        if (ws > 3) w.scale(3 / ws, w);
-      }
-    }
   }
 
   private pointerToGhost(e: PointerEvent): void {
@@ -1126,7 +1110,16 @@ export class Game {
     if (this.mode === 'title') this.camGoal.yaw += dt * 0.35;
 
     if (this.physicsOn) {
-      if (this.mode === 'play') this.applyPush(dt);
+      if (this.time < this.calmUntil) {
+        for (const q of this.placed) {
+          const v = q.body.velocity;
+          const sp = v.length();
+          if (sp > 4) v.scale(4 / sp, v);
+          const w = q.body.angularVelocity;
+          const ws = w.length();
+          if (ws > 3) w.scale(3 / ws, w);
+        }
+      }
       this.world.step(CONFIG.fixedStep, dt, CONFIG.maxSubSteps);
     }
     for (const p of this.placed) {
@@ -1134,24 +1127,13 @@ export class Game {
       p.obj.position.set(b.position.x, b.position.y, b.position.z);
       p.obj.quaternion.set(b.quaternion.x, b.quaternion.y, b.quaternion.z, b.quaternion.w);
       // 積み重なると目に見えないほどの震えが続いて眠れないので、しばらく静かなら眠らせる
-      if (this.physicsOn && b.sleepState === CANNON.Body.AWAKE && p !== this.pressed) {
+      if (this.physicsOn && b.sleepState === CANNON.Body.AWAKE) {
         const e = b.velocity.lengthSquared() + b.angularVelocity.lengthSquared();
         p.still = e < 1.0 ? p.still + dt : 0;
         if (p.still > 1.5) {
           b.sleep();
           p.still = 0;
         }
-      }
-      if (p.scale < 1 || p.obj.scale.x !== 1) {
-        // 押されている間は少し平たく
-        let flat = 1;
-        let wide = 1;
-        if (p === this.pressed) {
-          const w = Math.sin(this.time * 18) * 0.035;
-          flat = 0.84 + w;
-          wide = 1.06 - w * 0.5;
-        }
-        p.obj.scale.set(p.scale * wide, p.scale * flat, p.scale * wide);
       }
       if (
         this.physicsOn &&
@@ -1263,7 +1245,6 @@ export class Game {
     this.phase = phase;
     if (phase === 'rice') {
       this.select(null);
-      this.setPushMode(false);
     }
     this.updateRiceGrips();
     this.onPhase?.(phase);
@@ -1332,8 +1313,6 @@ export class Game {
           body,
           lastSound: -1,
           lastRoll: 0,
-          scale: 1,
-          bodyScale: 1,
           still: 0,
         };
       }
