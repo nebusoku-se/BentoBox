@@ -354,7 +354,7 @@ function selectFood(def: FoodDef | null): void {
     const sauce = ['worcester', 'ketchup', 'mayo', 'tartar'].includes(def.id);
     setHint(
       def.id === 'curry'
-        ? 'カレー：押している間そそぐ（ゆっくり動かすと流れる）'
+        ? 'カレー：押している間ドバッとそそぐ（すき間に流れこむ）'
         : sauce
           ? `${def.name}：なぞってかける`
           : `${def.name}：タップ・なぞって散らす`,

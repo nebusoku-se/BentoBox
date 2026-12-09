@@ -4,7 +4,8 @@ import * as CANNON from 'cannon-es';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { FoodDef } from './foods';
 import { TOPPING_STYLE, toppingMaterial, toppingPiece } from './foods/toppings';
-import { saucePool, sauceRibbon } from './foods/sauceShape';
+import { sauceRibbon } from './foods/sauceShape';
+import { Puddle } from './puddle';
 import * as sfx from './audio';
 
 /** ソース・薬味 1 回分の見た目（くっついた食材などの子になる） */
@@ -17,11 +18,6 @@ type SauceRun = {
   pts: THREE.Vector3[];
   ns: THREE.Vector3[];
   mesh: THREE.Mesh | null;
-  /** 注ぐソース：点ごとの注いだ時間・今の広がり・広がれる上限 */
-  amt: number[];
-  rad: number[];
-  cap: number[];
-  builtAt: number;
 };
 /** 上から当てた表面（位置・外向き法線・当たった物） */
 export type SurfaceHit = { pos: THREE.Vector3; normal: THREE.Vector3; body: CANNON.Body | null };
@@ -48,10 +44,13 @@ export class DecoTool {
     soundT: number;
     /** ソースの帯：くっつく物が変わるごとに 1 本（点と法線はくっつく物の座標） */
     runs: SauceRun[];
+    /** 注ぐソース：くっつく物ごとの水たまり（最後のものに注いでいる） */
+    puddles: Puddle[];
     seed: number;
   } | null = null;
-  /** 注いだあと、まだ広がっている水たまり（カレー） */
-  private pools: SauceRun[] = [];
+  /** 注いだあと、まだ流れ広がっている水たまり（カレー） */
+  private pools: Puddle[] = [];
+  private builtAt = 0;
   private downRay = new CANNON.RaycastResult();
 
   constructor(host: DecoHost) {
@@ -119,6 +118,7 @@ export class DecoTool {
       pieces: [],
       soundT: 0,
       runs: [],
+      puddles: [],
       seed: Math.random() * 10,
     };
     this.move(e);
@@ -136,7 +136,7 @@ export class DecoTool {
     if (style.pool) {
       // 注ぐ：指の下へ注ぎ口を動かす（注ぐ量は押している時間で増える）
       const hit = this.surfaceAt(P.x, P.z, P.y + 3);
-      if (hit) this.addPourPoint(hit);
+      if (hit) this.pourAt(hit);
       st.last = P;
       return;
     }
@@ -206,21 +206,13 @@ export class DecoTool {
       pts: [],
       ns: [],
       mesh: null,
-      amt: [],
-      rad: [],
-      cap: [],
-      builtAt: -1,
     };
   }
 
   /** 伸びている帯（いちばん新しい 1 本）を作り直す */
   private rebuildSauce(run = this.stroke?.runs[this.stroke.runs.length - 1]): void {
     if (!run || !run.pts.length) return;
-    const style = TOPPING_STYLE[run.def.id];
-    const geo = style.pool
-      ? saucePool(style, run.pts, run.ns, run.seed, run.rad)
-      : sauceRibbon(style, run.pts, run.ns, run.seed);
-    run.builtAt = this.host.time();
+    const geo = sauceRibbon(TOPPING_STYLE[run.def.id], run.pts, run.ns, run.seed);
     if (run.mesh) {
       run.mesh.geometry.dispose();
       run.mesh.geometry = geo;
@@ -233,77 +225,55 @@ export class DecoTool {
 
   // ---------- 注ぐ（カレー） ----------
 
-  /** 注ぎ口を指の下へ。前の点から離れたら新しい注ぎ口を作る */
-  private addPourPoint(hit: SurfaceHit): void {
+  /** 注ぎ口を指の下へ。くっつく物が変わったら、そこに新しい水たまりを作る */
+  private pourAt(hit: SurfaceHit): void {
     const st = this.stroke;
     if (!st) return;
-    const style = TOPPING_STYLE[st.def.id];
-    if (st.runs.reduce((a, r) => a + r.pts.length, 0) >= 160) return;
     const parent = this.host.decoParent(hit.body);
-    parent.updateMatrixWorld(true);
-    const inv = parent.matrixWorld.clone().invert();
-    const local = hit.pos.clone().applyMatrix4(inv);
-    let run = st.runs[st.runs.length - 1];
-    if (!run || run.parent !== parent) {
-      run = this.newRun(parent);
-      st.runs.push(run);
-      this.pools.push(run);
+    let pd = st.puddles.find((q) => q.parent === parent);
+    if (pd) {
+      pd.addSource(hit.pos.x, hit.pos.z);
+    } else {
+      pd = new Puddle(
+        {
+          surface: (x, z) => this.surfaceAt(x, z, 60),
+          parentOf: (body) => this.host.decoParent(body),
+        },
+        TOPPING_STYLE[st.def.id],
+        toppingMaterial(st.def.id),
+        hit,
+        st.seed + st.puddles.length,
+      );
+      st.puddles.push(pd);
+      this.pools.push(pd);
     }
-    const last = run.pts[run.pts.length - 1];
-    if (last && last.distanceTo(local) < style.r * 0.5) return;
-    run.pts.push(local);
-    run.ns.push(hit.normal.clone().transformDirection(inv));
-    run.amt.push(0);
-    run.rad.push(0.12);
-    run.cap.push(this.pourCap(hit, parent));
-    this.rebuildSauce(run);
+    // いま注いでいる水たまりを最後に
+    st.puddles.splice(st.puddles.indexOf(pd), 1);
+    st.puddles.push(pd);
   }
 
-  /** 注いだ所から、同じ物の上で平らに続く広さ（段差や別の物にぶつかるまで） */
-  private pourCap(hit: { pos: THREE.Vector3 }, parent: THREE.Object3D): number {
-    const MAX = 2.4;
-    const p = hit.pos;
-    for (let r = 0.35; r <= MAX; r += 0.25) {
-      for (let k = 0; k < 10; k++) {
-        const a = (k / 10) * Math.PI * 2;
-        const h = this.surfaceAt(p.x + Math.cos(a) * r, p.z + Math.sin(a) * r, p.y + 1.5);
-        if (!h || this.host.decoParent(h.body) !== parent || Math.abs(h.pos.y - p.y) > 0.45) {
-          return Math.max(0.35, r - 0.1);
-        }
-      }
-    }
-    return MAX;
-  }
-
-  /** 毎フレーム：押している間は注ぎ口に注ぎ足し、注いだ分だけじわっと広げる */
+  /** 毎フレーム：押している間は注ぎ足し、注いだ分だけ流れ広げる */
   update(dt: number): void {
     const st = this.stroke;
-    if (st && TOPPING_STYLE[st.def.id].pool) {
-      const run = st.runs[st.runs.length - 1];
-      if (run && run.amt.length) {
-        run.amt[run.amt.length - 1] += dt;
-        st.soundT += dt;
-        if (st.soundT > 0.32) {
-          st.soundT = 0;
-          sfx.squeeze();
-        }
+    const pouring = st && TOPPING_STYLE[st.def.id].pool ? st.puddles[st.puddles.length - 1] : null;
+    if (pouring && st) {
+      pouring.pour(dt);
+      st.soundT += dt;
+      if (st.soundT > 0.22) {
+        st.soundT = 0;
+        sfx.squeeze();
       }
     }
-    this.pools = this.pools.filter((run) => {
-      let moving = false;
-      for (let i = 0; i < run.rad.length; i++) {
-        const target = Math.min(run.cap[i], 0.45 + 0.85 * Math.sqrt(run.amt[i]));
-        const d = target - run.rad[i];
-        if (d > 0.004) {
-          // 液体らしく、はじめは速く、だんだんゆっくり広がる
-          run.rad[i] += d * Math.min(1, dt * 3.2);
-          moving = true;
-        }
-      }
-      if (moving && this.host.time() - run.builtAt > 1 / 30) this.rebuildSauce(run);
-      const pouring = !!st && st.runs.includes(run);
-      return moving || pouring;
-    });
+    let changed = false;
+    for (const pd of this.pools) if (pd.update(dt)) changed = true;
+    // 形の作り直しは 1 秒に 30 回まで
+    if (changed && this.host.time() - this.builtAt > 1 / 30) {
+      this.builtAt = this.host.time();
+      for (const pd of this.pools) pd.rebuild();
+    }
+    this.pools = this.pools.filter(
+      (pd) => pd === pouring || pd.flowing || (st?.puddles.includes(pd) ?? false),
+    );
   }
 
   /** なぞり終わり：ソースは帯がそのまま、薬味は粒を 1 つにまとめて軽くし、「戻す」の 1 回分にする */
@@ -311,6 +281,15 @@ export class DecoTool {
     const st = this.stroke;
     this.stroke = null;
     if (!st) return;
+    if (st.puddles.length) {
+      // 注いだソース：水たまりがそのまま 1 回分（離したあとも少し流れ続ける）
+      for (const pd of st.puddles) if (!pd.mesh && !pd.empty) pd.rebuild();
+      const parts = st.puddles
+        .filter((pd) => pd.mesh)
+        .map((pd) => ({ mesh: pd.mesh!, parent: pd.parent }));
+      if (parts.length) this.host.commit(st.def, parts);
+      return;
+    }
     if (st.runs.length) {
       // ソース：帯がそのまま 1 回分
       const parts = st.runs.filter((r) => r.mesh).map((r) => ({ mesh: r.mesh!, parent: r.parent }));
