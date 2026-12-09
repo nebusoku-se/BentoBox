@@ -17,7 +17,7 @@ import {
   type P2,
 } from './foods';
 import { riceFootprint, type RiceRect } from './rice';
-import { TOPPING_STYLE, toppingMaterial, toppingPiece } from './foods/toppings';
+import { sauceRibbon, TOPPING_STYLE, toppingMaterial, toppingPiece } from './foods/toppings';
 
 /** ソース・薬味 1 回分の見た目（くっついた食材などの子になる） */
 type DecoPart = { mesh: THREE.Mesh; parent: THREE.Object3D };
@@ -1471,8 +1471,17 @@ export class Game {
     def: FoodDef;
     last: THREE.Vector3 | null;
     travel: number;
+    /** 薬味の粒 */
     pieces: DecoPart[];
     soundT: number;
+    /** ソースの帯：くっつく物が変わるごとに 1 本（点と法線はくっつく物の座標） */
+    runs: {
+      parent: THREE.Object3D;
+      pts: THREE.Vector3[];
+      ns: THREE.Vector3[];
+      mesh: THREE.Mesh | null;
+    }[];
+    seed: number;
   } | null = null;
   private downRay = new CANNON.RaycastResult();
 
@@ -1535,7 +1544,15 @@ export class Game {
   private startStroke(e: PointerEvent): void {
     const def = this.selected;
     if (!def) return;
-    this.stroke = { def, last: null, travel: 0, pieces: [], soundT: 0 };
+    this.stroke = {
+      def,
+      last: null,
+      travel: 0,
+      pieces: [],
+      soundT: 0,
+      runs: [],
+      seed: Math.random() * 10,
+    };
     this.moveStroke(e);
   }
 
@@ -1553,11 +1570,13 @@ export class Game {
       const from = st.last ?? P;
       const d = st.last ? from.distanceTo(P) : 0;
       const steps = st.last ? Math.floor(d / style.spacing) : 1;
+      let dirty = false;
       for (let i = 1; i <= steps; i++) {
         const q = st.last ? from.clone().lerp(P, i / steps) : P;
         const hit = this.surfaceAt(q.x, q.z, q.y + 3);
-        if (hit) this.addPiece(st.def, hit, 0, Math.random() * Math.PI, style.r * style.flat * 0.3);
+        if (hit && this.addSaucePoint(hit)) dirty = true;
       }
+      if (dirty) this.rebuildSauce();
       if (steps > 0 || !st.last) st.last = P;
       st.soundT += d;
       if (!st.last || st.soundT > 0.8) {
@@ -1581,10 +1600,64 @@ export class Game {
   }
 
   /** なぞり終わり：細かいしずくを 1 つにまとめて軽くし、「戻す」の 1 回分にする */
+  /** ソースの帯に点を 1 つ足す（くっつく物の座標に直して覚える） */
+  private addSaucePoint(hit: {
+    pos: THREE.Vector3;
+    normal: THREE.Vector3;
+    body: CANNON.Body | null;
+  }): boolean {
+    const st = this.stroke;
+    if (!st) return false;
+    const total = st.runs.reduce((a, r) => a + r.pts.length, 0);
+    if (total >= 400) return false;
+    const parent = this.decoParent(hit.body);
+    parent.updateMatrixWorld(true);
+    const inv = parent.matrixWorld.clone().invert();
+    const local = hit.pos.clone().applyMatrix4(inv);
+    const n = hit.normal.clone().transformDirection(inv);
+    let run = st.runs[st.runs.length - 1];
+    if (!run || run.parent !== parent) {
+      run = { parent, pts: [], ns: [], mesh: null };
+      st.runs.push(run);
+    }
+    const lastPt = run.pts[run.pts.length - 1];
+    if (lastPt && lastPt.distanceTo(local) < 0.03) return false;
+    run.pts.push(local);
+    run.ns.push(n);
+    return true;
+  }
+
+  /** 伸びている帯（いちばん新しい 1 本）を作り直す */
+  private rebuildSauce(): void {
+    const st = this.stroke;
+    const run = st?.runs[st.runs.length - 1];
+    if (!st || !run) return;
+    const geo = sauceRibbon(st.def.id, run.pts, run.ns, st.seed + st.runs.length);
+    if (run.mesh) {
+      run.mesh.geometry.dispose();
+      run.mesh.geometry = geo;
+    } else {
+      run.mesh = new THREE.Mesh(geo, toppingMaterial(st.def.id));
+      run.mesh.castShadow = true;
+      run.parent.add(run.mesh);
+    }
+  }
+
   private endStroke(): void {
     const st = this.stroke;
     this.stroke = null;
-    if (!st || !st.pieces.length) return;
+    if (!st) return;
+    if (st.runs.length) {
+      // ソース：帯がそのまま 1 回分
+      const parts = st.runs.filter((r) => r.mesh).map((r) => ({ mesh: r.mesh!, parent: r.parent }));
+      if (parts.length) {
+        this.history.push({ kind: 'deco', def: st.def, parts });
+        this.redoStack = [];
+        this.onChange?.();
+      }
+      return;
+    }
+    if (!st.pieces.length) return;
     const byParent = new Map<THREE.Object3D, THREE.Mesh[]>();
     for (const pt of st.pieces) {
       const list = byParent.get(pt.parent) ?? [];
