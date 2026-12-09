@@ -66,8 +66,9 @@ export class Game {
   private ghost: THREE.Object3D | null = null;
   private ghostBaseY = 0;
   private ghostXZ: { x: number; z: number } | null = null;
+  /** 横回転（縦軸まわり）と縦回転（横軸まわり）の段数。1 段 = 45° */
   private yawStep = 0;
-  private tilted = false;
+  private pitchStep = 0;
   /** ゴーストの向きの目標（表示はここへ滑らかに回る） */
   private ghostTarget = new THREE.Quaternion();
   private ghostHiddenUntil = 0;
@@ -319,23 +320,26 @@ export class Game {
     this.placeGhost(at.x, at.z);
   }
 
-  /** 現在の回転角（度） */
+  /** 横回転の角度（度） */
   get rotationDeg(): number {
     return Math.round((this.yawStep * CONFIG.rotateStep * 180) / Math.PI);
   }
 
-  get isTilted(): boolean {
-    return this.tilted;
+  /** 縦回転の角度（度） */
+  get pitchDeg(): number {
+    return Math.round((this.pitchStep * CONFIG.rotateStep * 180) / Math.PI);
   }
 
+  /** 横回転：縦軸まわりに 45° */
   rotate(): void {
     this.yawStep = (this.yawStep + 1) % 8;
     sfx.click();
     this.refreshGhost();
   }
 
-  tilt(): void {
-    this.tilted = !this.tilted;
+  /** 縦回転：横軸まわりに 45° */
+  rotateVertical(): void {
+    this.pitchStep = (this.pitchStep + 1) % 8;
     sfx.click();
     this.refreshGhost();
   }
@@ -369,17 +373,17 @@ export class Game {
   }
 
   /** 指定位置に食材を落とす（開発用・自動テスト用にも使う） */
-  dropAt(def: FoodDef, x: number, z: number, yawStep = 0, tilted = false): boolean {
-    const prev = { sel: this.selected, yaw: this.yawStep, tilt: this.tilted };
+  dropAt(def: FoodDef, x: number, z: number, yawStep = 0, pitchStep = 0): boolean {
+    const prev = { sel: this.selected, yaw: this.yawStep, pitch: this.pitchStep };
     this.select(def);
     this.yawStep = yawStep;
-    this.tilted = tilted;
+    this.pitchStep = pitchStep;
     this.ghostTarget.copy(this.ghostQuat());
     this.ghostHiddenUntil = 0;
     this.placeGhost(x, z);
     const ok = this.drop();
     this.yawStep = prev.yaw;
-    this.tilted = prev.tilt;
+    this.pitchStep = prev.pitch;
     this.select(prev.sel);
     this.ghostHiddenUntil = 0;
     return ok;
@@ -390,8 +394,14 @@ export class Game {
       new THREE.Vector3(0, 1, 0),
       this.yawStep * CONFIG.rotateStep,
     );
-    if (this.tilted)
-      q.multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), Math.PI / 2));
+    if (this.pitchStep) {
+      q.multiply(
+        new THREE.Quaternion().setFromAxisAngle(
+          new THREE.Vector3(1, 0, 0),
+          this.pitchStep * CONFIG.rotateStep,
+        ),
+      );
+    }
     return q;
   }
 
@@ -427,10 +437,11 @@ export class Game {
       }
     }
     this.landingY = top - bb.min.y;
-    this.ghostBaseY = this.landingY + CONFIG.dropClearance + 2.6;
-    // フチからはみ出す高さになりそうなら着地予測を警告色に
+    // 少し高めに浮かべて、着地の影と点線を見やすくする
+    this.ghostBaseY = this.landingY + CONFIG.dropClearance + 4;
+    // 着地予測の色：フチの高さに収まるなら緑、はみ出しそうなら赤
     const willOverflow = this.landingY + bb.max.y > this.bento.rimY + CONFIG.overflowMargin;
-    const guideColor = willOverflow ? '#e5533d' : '#e8915a';
+    const guideColor = willOverflow ? '#e5533d' : '#3fa34d';
     this.landingMat.color.set(guideColor);
     this.guideDotMat.color.set(guideColor);
     if (this.landing) {

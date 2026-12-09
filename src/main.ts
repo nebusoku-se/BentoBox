@@ -291,7 +291,7 @@ function selectFood(def: FoodDef | null): void {
     sfx.select();
     setHint(
       isMouse
-        ? `${def.name}：クリックで置く／右クリック・Rで回転／箱の外で視点回転`
+        ? `${def.name}：クリックで置く／R 横回転・T 縦回転／箱の外で視点回転`
         : `${def.name}：タップで置く／箱の外をなぞると視点が回る`,
     );
   } else if (game.mode === 'play' && !game.pushMode) {
@@ -307,8 +307,8 @@ function updateHud(): void {
   c.classList.toggle('full', game.full);
   $<HTMLButtonElement>('rotate').disabled = !game.selected;
   $<HTMLButtonElement>('tilt').disabled = !game.selected;
-  $('rotate').querySelector('span')!.textContent = `回転 ${game.rotationDeg}°`;
-  $('tilt').classList.toggle('on', game.isTilted);
+  $('rotate').querySelector('span')!.textContent = `横 ${game.rotationDeg}°`;
+  $('tilt').querySelector('span')!.textContent = `縦 ${game.pitchDeg}°`;
   $('cam-reset').classList.toggle('hidden', game.mode !== 'play' || !game.isCameraMoved);
 
   // 5色のチップ
@@ -425,7 +425,7 @@ $('rotate').addEventListener('click', () => {
   updateHud();
 });
 $('tilt').addEventListener('click', () => {
-  game.tilt();
+  game.rotateVertical();
   updateHud();
 });
 $('finish').addEventListener('click', () => finish());
@@ -435,8 +435,8 @@ window.addEventListener('keydown', (e) => {
   if (e.key === 'r' || e.key === 'R') {
     game.rotate();
     updateHud();
-  } else if (e.key === 't' || e.key === 'T') {
-    game.tilt();
+  } else if (e.key === 't' || e.key === 'T' || e.key === 'f' || e.key === 'F') {
+    game.rotateVertical();
     updateHud();
   } else if (e.key === 'z' && (e.ctrlKey || e.metaKey)) game.undo();
   else if (e.key === 'Escape') {
