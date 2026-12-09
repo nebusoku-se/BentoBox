@@ -76,6 +76,25 @@ export const COMBOS: { name: string; hint: string; need: string[][] }[] = [
   { name: 'キャラ弁', hint: 'うさぎとタコさん', need: [['usagi'], ['tako']] },
   { name: 'お花畑', hint: '花にんじんと緑の野菜', need: [['ninjin'], ['broccoli', 'hourenso']] },
   { name: 'デザート付き', hint: 'フルーツを入れる', need: [['usagi', 'ichigo']] },
+  { name: 'カレーライス', hint: 'ごはんに、とろっと茶色いもの', need: [RICE_IDS, ['curry']] },
+  { name: 'ソースコロッケ', hint: 'コロッケに黒いソース', need: [['korokke'], ['worcester']] },
+  { name: 'おかかごはん', hint: 'ごはんに削り節', need: [RICE_IDS, ['katsuobushi']] },
+  {
+    name: 'ケチャップ洋食',
+    hint: '洋食おかずに赤いソース',
+    need: [['hamburg', 'ebi', 'sausage', 'meatball'], ['ketchup']],
+  },
+  {
+    name: 'チーズ焼き風',
+    hint: 'おかずに粉をパラパラ',
+    need: [['hamburg', 'meatball', 'broccoli', 'potesara'], ['cheese']],
+  },
+  { name: 'ねぎだく', hint: '揚げ物に緑の薬味', need: [['karaage', 'korokke'], ['negi']] },
+  {
+    name: '磯の香り',
+    hint: '海の香りの粉を散らす',
+    need: [['aonori'], ['potesara', 'chikuwa', 'tamago']],
+  },
 ];
 
 /** 成立しているコンボ名 */

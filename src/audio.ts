@@ -137,6 +137,24 @@ export function stamp(): void {
   tone('sine', 420, 160, t, 0.09, 0.3, 0.002);
 }
 
+/** ソースを絞る「にゅるっ」 */
+export function squeeze(): void {
+  const c = ready();
+  if (!c) return;
+  const t = c.currentTime;
+  tone('sine', 300, 200, t, 0.12, 0.12, 0.01);
+  noise(t, 0.1, 0.06, 'lowpass', 600);
+}
+
+/** 薬味を振る「サッ」 */
+export function shake(): void {
+  const c = ready();
+  if (!c) return;
+  const t = c.currentTime;
+  noise(t, 0.09, 0.18, 'highpass', 3500);
+  noise(t + 0.05, 0.07, 0.1, 'bandpass', 5000, 1.5);
+}
+
 /** 回転の「カチッ」 */
 export function click(): void {
   const c = ready();

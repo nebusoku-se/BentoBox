@@ -72,7 +72,7 @@ export function initDev(api: typeof Api): void {
   const fill = async (n: number, ids?: string[]) => {
     const pool = ids?.length
       ? ids.map((id) => FOOD_BY_ID.get(id)!).filter(Boolean)
-      : FOODS.filter((f) => f.id !== 'rice');
+      : FOODS.filter((f) => f.id !== 'rice' && f.category !== 'ソース');
     for (let i = 0; i < n; i++) {
       const def = pool[Math.floor(Math.random() * pool.length)];
       const { x, z } = randomPoint();

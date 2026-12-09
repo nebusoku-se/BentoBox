@@ -198,6 +198,7 @@ const TABS: { cat: Food['category']; label: string }[] = [
   { cat: '主菜', label: 'おかず' },
   { cat: '副菜', label: '副菜' },
   { cat: 'アクセント', label: 'その他' },
+  { cat: 'ソース', label: 'ソース' },
 ];
 let currentTab: Food['category'] = '主食';
 const tabBtns = TABS.map((t) => {
@@ -353,7 +354,11 @@ function selectFood(def: FoodDef | null): void {
   game.select(def);
   if (def) pushBtn.classList.remove('on');
   for (const [id, b] of foodBtns) b.classList.toggle('on', id === def?.id);
-  if (def) {
+  if (def?.category === 'ソース') {
+    sfx.select();
+    const sauce = ['worcester', 'ketchup', 'mayo', 'curry'].includes(def.id);
+    setHint(sauce ? `${def.name}：なぞってかける` : `${def.name}：タップ・なぞって散らす`);
+  } else if (def) {
     sfx.select();
     setHint(
       isMouse
@@ -373,8 +378,9 @@ function updateHud(): void {
   c.classList.toggle('full', game.full);
   $<HTMLButtonElement>('undo').disabled = !game.canUndo;
   $<HTMLButtonElement>('redo').disabled = !game.canRedo;
-  $<HTMLButtonElement>('rotate').disabled = !game.selected;
-  $<HTMLButtonElement>('tilt').disabled = !game.selected;
+  const rotatable = !!game.selected && game.selected.category !== 'ソース';
+  $<HTMLButtonElement>('rotate').disabled = !rotatable;
+  $<HTMLButtonElement>('tilt').disabled = !rotatable;
   $('rotate').querySelector('span')!.textContent = `横 ${game.rotationDeg}°`;
   $('tilt').querySelector('span')!.textContent = `縦 ${game.pitchDeg}°`;
   $('cam-reset').classList.toggle('hidden', game.mode !== 'play' || !game.isCameraMoved);

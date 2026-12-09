@@ -17,7 +17,7 @@ export type ShapeSpec =
 export interface FoodDef {
   id: string;
   name: string;
-  category: '主食' | '主菜' | '副菜' | 'アクセント';
+  category: '主食' | '主菜' | '副菜' | 'アクセント' | 'ソース';
   nutri: Partial<Record<NutriTag, number>>;
   colors: Partial<Record<ColorTag, number>>;
   /** 見た目の量（色合いの重み） */
