@@ -202,3 +202,39 @@ export function strawberryTexture(): THREE.CanvasTexture {
     }
   });
 }
+
+/** ごはんの表面（米粒を敷き詰めた模様）。凹凸にも使う */
+export function riceTexture(): THREE.CanvasTexture {
+  return canvasTex(256, 256, (ctx) => {
+    ctx.fillStyle = '#efe8da';
+    ctx.fillRect(0, 0, 256, 256);
+    const r = rng(17);
+    // 米粒：細長い楕円をすき間なく重ねる（端は反対側にも描いてつなぎ目を消す）
+    for (let i = 0; i < 520; i++) {
+      const x = r() * 256;
+      const y = r() * 256;
+      const a = r() * Math.PI;
+      const w = 7 + r() * 3;
+      const h = 3.6 + r() * 1.4;
+      for (const ox of [-256, 0, 256]) {
+        for (const oy of [-256, 0, 256]) {
+          const cx = x + ox;
+          const cy = y + oy;
+          if (cx < -12 || cx > 268 || cy < -12 || cy > 268) continue;
+          ctx.save();
+          ctx.translate(cx, cy);
+          ctx.rotate(a);
+          const g = ctx.createRadialGradient(-1, -1, 0, 0, 0, w);
+          g.addColorStop(0, '#ffffff');
+          g.addColorStop(0.7, '#fbf8f1');
+          g.addColorStop(1, '#ddd3c1');
+          ctx.fillStyle = g;
+          ctx.beginPath();
+          ctx.ellipse(0, 0, w, h, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
+      }
+    }
+  });
+}

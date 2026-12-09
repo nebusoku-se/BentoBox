@@ -31,9 +31,10 @@ npm run dev
 | ファイル | 役割 |
 | --- | --- |
 | `src/config.ts` | 調整値（上限数・重力・はみ出し判定など） |
-| `src/foods/` | 食材 32 種。`kit.ts`（型と共通の道具）、`body.ts`（物理）、`staple.ts` / `okazu.ts` / `side.ts` / `extra.ts`（カテゴリごとの定義）、`index.ts`（一覧） |
+| `src/foods/` | 食材。`kit.ts`（型と共通の道具）、`body.ts`（物理）、`staple.ts` / `okazu.ts` / `side.ts` / `extra.ts`（カテゴリごとの定義）、`index.ts`（一覧） |
 | `src/boxes.ts` | 弁当箱 4 種の見た目と物理（壁・床・仕切り・フタ） |
 | `src/game.ts` | 配置・着地予測・ぎゅっ・カメラ・撮影 |
+| `src/rice.ts` / `src/foods/riceSlab.ts` | 敷き詰めるごはん（大きさを決め、箱の内側の形で切り抜いた板を底に敷く） |
 | `src/measure.ts` | 採点のための計測（はみ出し・こぼれ・詰まり具合） |
 | `src/lid.ts` | 完成時のフタの動き |
 | `src/scoring.ts` | 4 項目の採点、コンボ、通り名、講評、図鑑の一覧 |

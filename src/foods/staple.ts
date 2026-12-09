@@ -8,16 +8,13 @@ import {
   group,
   bumpify,
   roundedPolyShape,
-  ellipsePts,
-  denseRoundedBox,
   riceMat,
-  puckGeo,
   riceify,
   shadeRice,
-  RX,
   RZ,
   type FoodDef,
 } from './kit';
+import { defaultRiceObject } from './riceSlab';
 
 const ONI_TRI: [number, number][] = [
   [0, 2.5],
@@ -47,86 +44,19 @@ const oniGeo = () =>
 
 export const STAPLE: FoodDef[] = [
   {
+    // 敷き詰めるごはん。大きさ（横・奥行き・高さ）を決めて、箱の底に敷く。
+    // 置いた形・量はその都度変わるので、ここの値は標準サイズ（6 × 2.5 × 4.4cm）のもの
     id: 'rice',
-    name: 'ごはん（大）',
-    short: '大ごはん',
+    name: 'ごはん',
     category: '主食',
     nutri: { staple: 1.5 },
     colors: { white: 1 },
     amount: 1.6,
     edible: true,
-    mass: 3,
-    pitch: 0.7,
-    shapes: () => [{ kind: 'box', half: [2.95, 1.45, 2.15] }],
-    build: () =>
-      group(
-        mesh(
-          memo('g.rice', () => riceify(denseRoundedBox(6, 3, 4.4, 0.8, 0.24))),
-          riceMat(),
-        ),
-      ),
-  },
-  {
-    id: 'rice_s',
-    name: 'ごはん（小）',
-    short: '小ごはん',
-    category: '主食',
-    nutri: { staple: 0.8 },
-    colors: { white: 1 },
-    amount: 0.8,
-    edible: true,
-    mass: 1.5,
-    pitch: 0.85,
-    shapes: () => [{ kind: 'box', half: [1.8, 1.2, 1.5] }],
-    build: () =>
-      group(
-        mesh(
-          memo('g.rice_s', () => riceify(denseRoundedBox(3.6, 2.4, 3.0, 0.6, 0.22))),
-          riceMat(),
-        ),
-      ),
-  },
-  {
-    id: 'rice_round',
-    name: '丸ごはん',
-    category: '主食',
-    nutri: { staple: 1.6 },
-    colors: { white: 1 },
-    amount: 1.7,
-    edible: true,
-    mass: 3.2,
-    pitch: 0.7,
-    shapes: () => [{ kind: 'cyl', rt: 3.1, rb: 3.1, h: 2.6, seg: 14 }],
-    build: () =>
-      group(
-        mesh(
-          memo('g.rice_round', () => riceify(puckGeo(3.15, 2.7))),
-          riceMat(),
-        ),
-      ),
-  },
-  {
-    id: 'rice_oval',
-    name: '小判ごはん',
-    category: '主食',
-    nutri: { staple: 1.4 },
-    colors: { white: 1 },
-    amount: 1.5,
-    edible: true,
-    mass: 2.8,
-    pitch: 0.72,
-    shapes: () => [{ kind: 'prism', pts: ellipsePts(3.5, 2.25, 14), depth: 2.6, rot: RX }],
-    build: () =>
-      group(
-        mesh(
-          memo('g.rice_oval', () => {
-            const g = puckGeo(2.3, 2.6);
-            g.scale(1.55, 1, 1);
-            return riceify(g);
-          }),
-          riceMat(),
-        ),
-      ),
+    mass: 0,
+    pitch: 0.6,
+    shapes: () => [{ kind: 'box', half: [3, 1.25, 2.2] }],
+    build: () => defaultRiceObject(),
   },
   {
     id: 'tawara',

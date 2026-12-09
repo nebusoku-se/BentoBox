@@ -283,11 +283,45 @@ game.onCamDrag = (active) => {
   $('cam-reset').classList.toggle('hidden', !game.isCameraMoved);
 };
 
+// 敷き詰めるごはんの大きさ
+function updateRicePanel(): void {
+  const on = game.selected?.id === 'rice' && game.mode === 'play';
+  $('rice-panel').classList.toggle('hidden', !on);
+  if (!on) return;
+  const s = game.riceSize;
+  $('rice-x').textContent = `${s.x}cm`;
+  $('rice-z').textContent = `${s.z}cm`;
+  $('rice-y').textContent = `${s.y}cm`;
+}
+for (const btn of document.querySelectorAll<HTMLButtonElement>('#rice-panel [data-k]')) {
+  btn.addEventListener('click', () => {
+    const k = btn.dataset.k as 'x' | 'y' | 'z';
+    game.setRiceSize({ [k]: game.riceSize[k] + Number(btn.dataset.d) });
+    sfx.click();
+    updateRicePanel();
+  });
+}
+$('rice-full').addEventListener('click', () => {
+  const f = game.riceFullSize;
+  game.setRiceSize({ x: f.x, z: f.z });
+  sfx.click();
+  updateRicePanel();
+});
+$('rice-half').addEventListener('click', () => {
+  const f = game.riceFullSize;
+  game.setRiceSize({ x: Math.round(f.x / 2), z: f.z });
+  sfx.click();
+  updateRicePanel();
+});
+
 function selectFood(def: FoodDef | null): void {
   game.select(def);
   if (def) pushBtn.classList.remove('on');
   for (const [id, b] of foodBtns) b.classList.toggle('on', id === def?.id);
-  if (def) {
+  if (def?.id === 'rice') {
+    sfx.select();
+    setHint('ごはん：大きさを決めて、タップで敷く');
+  } else if (def) {
     sfx.select();
     setHint(
       isMouse
@@ -305,8 +339,10 @@ function updateHud(): void {
   const c = $('count');
   c.textContent = `${n}/${CONFIG.maxFoods}`;
   c.classList.toggle('full', game.full);
-  $<HTMLButtonElement>('rotate').disabled = !game.selected;
-  $<HTMLButtonElement>('tilt').disabled = !game.selected;
+  const rotatable = !!game.selected && game.selected.id !== 'rice';
+  $<HTMLButtonElement>('rotate').disabled = !rotatable;
+  $<HTMLButtonElement>('tilt').disabled = !rotatable;
+  updateRicePanel();
   $('rotate').querySelector('span')!.textContent = `横 ${game.rotationDeg}°`;
   $('tilt').querySelector('span')!.textContent = `縦 ${game.pitchDeg}°`;
   $('cam-reset').classList.toggle('hidden', game.mode !== 'play' || !game.isCameraMoved);

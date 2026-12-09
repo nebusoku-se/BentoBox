@@ -3,7 +3,19 @@ import * as CANNON from 'cannon-es';
 import { CONFIG } from './config';
 import { createStage, type Stage } from './scene';
 import { BOXES, buildBento, buildLid, disposeBento, type Bento } from './boxes';
-import { FOOD_BY_ID, makeBody, setBodyScale, type FoodDef } from './foods';
+import {
+  FOOD_BY_ID,
+  makeBody,
+  polyArea,
+  polyCentroid,
+  riceSlabBody,
+  riceSlabGeometry,
+  riceSlabMat,
+  setBodyScale,
+  type FoodDef,
+  type P2,
+} from './foods';
+import { riceFootprint, type RiceSize } from './rice';
 import * as sfx from './audio';
 import type { ScoreInput } from './scoring';
 import { measureBento } from './measure';
@@ -69,6 +81,27 @@ export class Game {
   /** 横回転（縦軸まわり）と縦回転（横軸まわり）の段数。1 段 = 45° */
   private yawStep = 0;
   private pitchStep = 0;
+
+  /** 敷き詰めるごはんの大きさ（cm） */
+  riceSize: RiceSize = { x: 8, y: 2.5, z: 6 };
+  /** ごはんを置く予定の形（重心を原点にした底面）と位置 */
+  private ricePreview: {
+    poly: P2[];
+    cx: number;
+    cz: number;
+    baseY: number;
+    h: number;
+    key: string;
+  } | null = null;
+  private riceGhostMat = new THREE.MeshStandardMaterial({
+    color: '#ffffff',
+    roughness: 0.6,
+    transparent: true,
+    opacity: 0.62,
+    depthWrite: false,
+  });
+  /** 敷いた直後に「ぽふっ」と膨らむ演出 */
+  private riceAppear: { obj: THREE.Object3D; t: number }[] = [];
   /** ゴーストの向きの目標（表示はここへ滑らかに回る） */
   private ghostTarget = new THREE.Quaternion();
   private ghostHiddenUntil = 0;
@@ -240,6 +273,13 @@ export class Game {
         x *= 0.85;
         z *= 0.85;
       }
+      if (id === 'rice') {
+        const prev = this.riceSize;
+        this.riceSize = { x: hx * 0.95, y: 2.5, z: hz * 2 };
+        this.dropAt(def, -hx * 0.5, 0);
+        this.riceSize = prev;
+        continue;
+      }
       this.dropAt(def, x, z, yaw);
     }
   }
@@ -298,7 +338,16 @@ export class Game {
     }
     this.selected = def;
     this.marker.visible = false;
+    this.ricePreview = null;
     if (!def) return;
+    if (def.id === 'rice') {
+      this.ghost = new THREE.Group();
+      this.ghost.visible = false;
+      this.stage.scene.add(this.ghost);
+      const at = this.ghostXZ ?? { x: 0, z: 0 };
+      this.placeGhost(at.x, at.z);
+      return;
+    }
     this.landing = def.build();
     this.landing.traverse((o) => {
       if (o instanceof THREE.Mesh) {
@@ -416,6 +465,10 @@ export class Game {
   }
 
   private placeGhost(x: number, z: number): void {
+    if (this.isRiceSel) {
+      this.placeRiceGhost(x, z);
+      return;
+    }
     const g = this.ghost;
     if (!g) return;
     const shown = g.quaternion.clone();
@@ -463,6 +516,7 @@ export class Game {
     if (!g || !def || !g.visible || this.overCancel) return false;
     if (this.mode !== 'play' && this.mode !== 'title') return false;
     if (this.full) return false;
+    if (def.id === 'rice') return this.dropRice(def);
     const body = makeBody(def, this.foodMat);
     body.position.set(g.position.x, this.ghostBaseY, g.position.z);
     const q = this.ghostTarget;
@@ -664,6 +718,7 @@ export class Game {
     const body = this.rayResult.body;
     const p = this.placed.find((q) => q.body === body);
     if (!p) return false;
+    if (p.body.mass === 0) return false; // 敷いたごはんは動かさない
     this.pressed = p;
     p.body.material = this.slipMat;
     // 滑りやすくして押しつけると回り出して止まらないので、押している間は回転を止める
@@ -949,7 +1004,15 @@ export class Game {
         this.placeGhost(at.x, at.z);
       }
     }
-    if (this.ghost?.visible) {
+    // 敷いたごはんが「ぽふっ」と膨らむ
+    for (const a of this.riceAppear) {
+      a.t = Math.min(1, a.t + dt / 0.28);
+      const k = 1 - Math.pow(1 - a.t, 3);
+      a.obj.scale.set(1, 0.35 + 0.65 * k + Math.sin(a.t * Math.PI) * 0.12, 1);
+    }
+    this.riceAppear = this.riceAppear.filter((a) => a.t < 1);
+
+    if (this.ghost?.visible && !this.isRiceSel) {
       this.ghost.quaternion.slerp(this.ghostTarget, 1 - Math.exp(-dt * 14));
       this.ghost.position.y = this.ghostBaseY + Math.sin(this.time * 5) * 0.15;
       const m = this.marker.material as THREE.MeshBasicMaterial;
@@ -1004,6 +1067,131 @@ export class Game {
         this.onShot?.(photo);
       }
     }
+  }
+
+  // ---------- 敷き詰めるごはん ----------
+
+  private get isRiceSel(): boolean {
+    return this.selected?.id === 'rice';
+  }
+
+  /** ごはんの大きさを変える（横・奥行きは 1cm、高さは 0.5cm 刻み） */
+  setRiceSize(size: Partial<RiceSize>): void {
+    const b = this.bento.bounds;
+    const maxX = Math.ceil(b.maxX - b.minX);
+    const maxZ = Math.ceil(b.maxZ - b.minZ);
+    const maxY = Math.floor((this.bento.rimY - this.bento.floorTop) * 2) / 2;
+    const n = { ...this.riceSize, ...size };
+    this.riceSize = {
+      x: THREE.MathUtils.clamp(Math.round(n.x), 2, maxX),
+      y: THREE.MathUtils.clamp(Math.round(n.y * 2) / 2, 1, maxY),
+      z: THREE.MathUtils.clamp(Math.round(n.z), 2, maxZ),
+    };
+    if (this.isRiceSel) {
+      const at = this.ghostXZ ?? { x: 0, z: 0 };
+      this.placeGhost(at.x, at.z);
+    }
+  }
+
+  /** 箱（またはマス）いっぱいの大きさ */
+  get riceFullSize(): { x: number; z: number } {
+    const b = this.bento.bounds;
+    return { x: Math.ceil(b.maxX - b.minX), z: Math.ceil(b.maxZ - b.minZ) };
+  }
+
+  /** 底面の下にある、敷いたごはんのいちばん高い所（無ければ箱の底） */
+  private riceBase(poly: P2[], cx: number, cz: number): number {
+    const riceBodies = new Set(this.placed.filter((p) => p.body.mass === 0).map((p) => p.body));
+    let top = this.bento.floorTop;
+    const pts: P2[] = [[cx, cz], ...poly.map(([x, z]) => [cx + x * 0.85, cz + z * 0.85] as P2)];
+    for (const [x, z] of pts) {
+      this.world.raycastAll(
+        new CANNON.Vec3(x, 80, z),
+        new CANNON.Vec3(x, this.bento.floorTop - 0.1, z),
+        { skipBackfaces: true },
+        (r) => {
+          if (r.body && riceBodies.has(r.body)) top = Math.max(top, r.hitPointWorld.y);
+        },
+      );
+    }
+    return top;
+  }
+
+  /** 敷く予定のごはんを半透明で見せる */
+  private placeRiceGhost(x: number, z: number): void {
+    const g = this.ghost;
+    if (!g) return;
+    this.ghostXZ = { x, z };
+    this.marker.visible = false;
+    const poly = riceFootprint(this.bento, x, z, this.riceSize);
+    if (!poly) {
+      g.visible = false;
+      this.ricePreview = null;
+      return;
+    }
+    const [cx, cz] = polyCentroid(poly);
+    const local = poly.map(([px, pz]) => [px - cx, pz - cz] as P2);
+    const h = this.riceSize.y;
+    const baseY = this.riceBase(local, cx, cz);
+    const key = local.map(([a, b]) => `${a.toFixed(2)},${b.toFixed(2)}`).join(';') + `|${h}`;
+    if (!this.ricePreview || this.ricePreview.key !== key) {
+      for (const c of [...g.children]) {
+        g.remove(c);
+        if (c instanceof THREE.Mesh) c.geometry.dispose();
+      }
+      if (!this.riceGhostMat.map) this.riceGhostMat.map = riceSlabMat().map;
+      const m = new THREE.Mesh(riceSlabGeometry(local, h), this.riceGhostMat);
+      m.renderOrder = 1;
+      g.add(m);
+    }
+    this.ricePreview = { poly: local, cx, cz, baseY, h, key };
+    g.position.set(cx, baseY + h / 2, cz);
+    g.quaternion.identity();
+    // フチを超える高さになるなら赤みを帯びさせる
+    const over = baseY + h > this.bento.rimY + CONFIG.overflowMargin;
+    this.riceGhostMat.color.set(over ? '#ffb0a0' : '#ffffff');
+    g.visible = this.time >= this.ghostHiddenUntil;
+  }
+
+  /** ごはんを敷く（動かない土台になる） */
+  private dropRice(def: FoodDef): boolean {
+    const pv = this.ricePreview;
+    if (!pv) return false;
+    // 量（体積）に応じて栄養・色の重みを決める（標準 6 × 2.5 × 4.4cm = 66cm³）
+    const k = (Math.abs(polyArea(pv.poly)) * pv.h) / 66;
+    const d: FoodDef = { ...def, nutri: { staple: 1.5 * k }, amount: 1.6 * k };
+    const pos = { x: pv.cx, y: pv.baseY + pv.h / 2, z: pv.cz };
+    const body = riceSlabBody(pv.poly, pv.h, pos, this.foodMat);
+    this.world.addBody(body);
+    const obj = new THREE.Group();
+    const m = new THREE.Mesh(riceSlabGeometry(pv.poly, pv.h), riceSlabMat());
+    m.castShadow = m.receiveShadow = true;
+    obj.add(m);
+    obj.position.set(pos.x, pos.y, pos.z);
+    this.stage.scene.add(obj);
+    this.placed.push({
+      def: d,
+      obj,
+      body,
+      lastSound: -1,
+      lastRoll: 0,
+      scale: 1,
+      bodyScale: 1,
+      still: 0,
+    });
+    // 下に食材があれば押し上げられるので、しばらく暴れないように抑える
+    this.wakeAll();
+    this.calmUntil = this.time + 1.2;
+    this.riceAppear.push({ obj, t: 0 });
+    if (this.mode !== 'title') {
+      sfx.pop(0.55, 0.6);
+      this.fx.pop(pv.cx, pv.baseY + pv.h, pv.cz, 0.5);
+    }
+    this.ricePreview = null;
+    this.ghostHiddenUntil = this.time + 0.3;
+    if (this.ghost) this.ghost.visible = false;
+    this.onChange?.();
+    return true;
   }
 
   /** 開発用：カメラを即座に目標へ */

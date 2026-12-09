@@ -46,7 +46,7 @@ export const COMBOS: { name: string; hint: string; need: string[][] }[] = [
   {
     name: 'ハンバーグ定食',
     hint: 'ごはんと洋食の王様',
-    need: [['rice', 'rice_s', 'rice_round', 'rice_oval'], ['hamburg']],
+    need: [['rice'], ['hamburg']],
   },
   { name: '洋食屋さん', hint: 'エビフライに野菜を添える', need: [['ebi'], ['lettuce', 'tomato']] },
   { name: '遠足の王道', hint: 'おにぎりと唐揚げ', need: [['onigiri', 'tawara'], ['karaage']] },

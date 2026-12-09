@@ -1355,3 +1355,69 @@ button:focus:not(:focus-visible) {
   border-bottom: 2px dashed rgba(160, 120, 90, 0.35);
   pointer-events: none;
 }
+
+/* 敷き詰めるごはんの大きさ */
+.rice-panel {
+  pointer-events: auto;
+  position: absolute;
+  left: max(10px, calc(50% - 310px));
+  bottom: calc(var(--safe-bottom) + 160px);
+  background: var(--washi);
+  border: 2px solid var(--ai);
+  border-radius: 14px;
+  box-shadow: 0 3px 0 var(--ai-dark);
+  padding: 6px 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-weight: 800;
+  font-size: 13px;
+  color: var(--ink);
+}
+
+.rice-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.rice-row span {
+  width: 30px;
+  font-size: 12px;
+  color: var(--sub);
+}
+
+.rice-row b {
+  min-width: 46px;
+  text-align: center;
+}
+
+.rice-row button {
+  width: 30px;
+  height: 28px;
+  border-radius: 8px;
+  background: var(--ai-soft);
+  color: var(--ai-dark);
+  font-weight: 800;
+  font-size: 16px;
+  line-height: 1;
+}
+
+.rice-row button:active {
+  transform: translateY(1px);
+}
+
+.rice-presets {
+  display: flex;
+  gap: 6px;
+}
+
+.rice-presets button {
+  flex: 1;
+  padding: 5px 0;
+  border-radius: 8px;
+  background: var(--ai);
+  color: #fff;
+  font-weight: 800;
+  font-size: 12px;
+}
