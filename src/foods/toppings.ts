@@ -18,9 +18,11 @@ export interface ToppingStyle {
   flat: number;
   /** 薬味：散らす半径 */
   spread: number;
-  shape: 'drop' | 'flake' | 'ring' | 'grain';
+  shape: 'drop' | 'flake' | 'ring' | 'grain' | 'seed';
   /** ソース：なぞるのではなく、押している間注いで広げる（カレー） */
   pool?: boolean;
+  /** 薬味：粒ごとに色を変える（のりたまなど。粒の種類で色が決まる） */
+  palette?: string[];
 }
 
 const S = (o: Partial<ToppingStyle> & Pick<ToppingStyle, 'kind' | 'color' | 'r' | 'shape'>) =>
@@ -62,6 +64,15 @@ export const TOPPING_STYLE: Record<string, ToppingStyle> = {
     spacing: 0.13,
     shape: 'drop',
   }),
+  tartar: S({
+    kind: 'sauce',
+    color: '#f3ecd2',
+    r: 0.26,
+    flat: 0.55,
+    roughness: 0.35,
+    spacing: 0.13,
+    shape: 'drop',
+  }),
   curry: S({
     kind: 'sauce',
     color: '#7c4613',
@@ -99,6 +110,46 @@ export const TOPPING_STYLE: Record<string, ToppingStyle> = {
     spread: 1.3,
     shape: 'grain',
   }),
+  furikake: S({
+    kind: 'sprinkle',
+    color: '#ffffff',
+    palette: ['#f2c12e', '#f6d55c', '#2f4a22', '#e8dcb5'],
+    r: 0.08,
+    roughness: 0.7,
+    count: 60,
+    spread: 1.3,
+    shape: 'grain',
+  }),
+  gomashio: S({
+    kind: 'sprinkle',
+    color: '#ffffff',
+    palette: ['#1b1714', '#1b1714', '#262019', '#f7f5ee'],
+    r: 0.06,
+    roughness: 0.5,
+    count: 60,
+    spread: 1.2,
+    shape: 'seed',
+  }),
+  shake: S({
+    kind: 'sprinkle',
+    color: '#ffffff',
+    palette: ['#f08a6a', '#f6a385', '#e5735a', '#f4b59a'],
+    r: 0.11,
+    roughness: 0.6,
+    count: 45,
+    spread: 1.2,
+    shape: 'grain',
+  }),
+  soboro: S({
+    kind: 'sprinkle',
+    color: '#ffffff',
+    palette: ['#8a5a2b', '#76491f', '#9c6a35', '#6b4019'],
+    r: 0.1,
+    roughness: 0.6,
+    count: 55,
+    spread: 1.2,
+    shape: 'grain',
+  }),
   cheese: S({
     kind: 'sprinkle',
     color: '#f5eccb',
@@ -131,6 +182,7 @@ export function toppingMaterial(id: string): THREE.Material {
       metalness: 0,
       clearcoat: s.clearcoat,
       clearcoatRoughness: 0.2,
+      vertexColors: !!s.palette,
       side: s.shape === 'flake' ? THREE.DoubleSide : THREE.FrontSide,
     });
   });
@@ -174,6 +226,19 @@ export function toppingPiece(id: string, variant = 0): THREE.BufferGeometry {
         g = new THREE.IcosahedronGeometry(s.r * (0.8 + (variant % 3) * 0.2), 0);
         g.scale(1.3, 0.6, 1);
         break;
+      case 'seed':
+        // ごまの粒：平たいしずく形
+        g = new THREE.SphereGeometry(s.r, 8, 6);
+        g.scale(1.7, 0.55, 1);
+        break;
+    }
+    if (s.palette) {
+      // 粒の種類ごとに色を塗る（材質は白で、頂点の色をそのまま使う）
+      const c = new THREE.Color(s.palette[variant % s.palette.length]);
+      const n = g.attributes.position.count;
+      const cols = new Float32Array(n * 3);
+      for (let i = 0; i < n; i++) cols.set([c.r, c.g, c.b], i * 3);
+      g.setAttribute('color', new THREE.BufferAttribute(cols, 3));
     }
     return g;
   });
@@ -252,9 +317,14 @@ export const TOPPINGS: FoodDef[] = [
   T('worcester', 'ウスターソース', { brown: 1 }, 0.9, 'ソース'),
   T('ketchup', 'ケチャップ', { red: 1 }, 1.0),
   T('mayo', 'マヨネーズ', { white: 0.7, yellow: 0.3 }, 1.1, 'マヨ'),
+  T('tartar', 'タルタル', { white: 1 }, 1.05),
   T('curry', 'カレー', { brown: 0.6, yellow: 0.4 }, 0.8),
   T('katsuobushi', 'かつおぶし', { brown: 1 }, 1.3, 'かつお節'),
   T('negi', '刻みねぎ', { green: 1 }, 1.3, 'ねぎ'),
   T('aonori', '青のり', { green: 1 }, 1.4),
+  T('furikake', 'のりたま', { yellow: 0.7, green: 0.3 }, 1.4),
+  T('gomashio', 'ごま塩', {}, 1.5),
+  T('shake', '鮭フレーク', { red: 0.6, white: 0.4 }, 1.3, '鮭フレーク'),
+  T('soboro', 'そぼろ', { brown: 1 }, 1.3),
   T('cheese', '粉チーズ', { white: 0.6, yellow: 0.4 }, 1.4, 'チーズ'),
 ];

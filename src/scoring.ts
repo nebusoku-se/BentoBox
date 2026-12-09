@@ -58,8 +58,8 @@ export const COMBOS: { name: string; hint: string; need: string[][] }[] = [
   { name: 'イタリアン気分', hint: 'ミートボールと赤い実', need: [['meatball'], ['tomato']] },
   {
     name: '彩り野菜',
-    hint: 'ブロッコリーと赤か黄の野菜',
-    need: [['broccoli'], ['corn', 'tomato']],
+    hint: 'ブロッコリーと赤い野菜',
+    need: [['broccoli'], ['tomato', 'ninjin']],
   },
   {
     name: '居酒屋メニュー',
@@ -93,8 +93,71 @@ export const COMBOS: { name: string; hint: string; need: string[][] }[] = [
   {
     name: '磯の香り',
     hint: '海の香りの粉を散らす',
-    need: [['aonori'], ['potesara', 'chikuwa', 'tamago']],
+    need: [['aonori'], ['potesara', 'chikuwa', 'tamago', 'chikuwaten']],
   },
+  // ---------- お弁当屋さんの定番 ----------
+  {
+    name: 'のり弁',
+    hint: 'ごはんにのり、白身フライかちくわ天',
+    need: [RICE_IDS, ['nori'], ['fishfry', 'chikuwaten']],
+  },
+  { name: '焼肉弁当', hint: 'ごはんに焼肉', need: [RICE_IDS, ['yakiniku']] },
+  {
+    name: 'しょうが焼き定食',
+    hint: 'しょうが焼きにキャベツを添える',
+    need: [['shogayaki'], ['cabbage']],
+  },
+  {
+    name: 'とんかつ屋さん',
+    hint: 'カツに千切りキャベツ',
+    need: [['tonkatsu', 'menchi'], ['cabbage']],
+  },
+  {
+    name: 'タルタル南蛮',
+    hint: '揚げ物にタルタル',
+    need: [['nanban', 'fishfry', 'ebi', 'karaage'], ['tartar']],
+  },
+  { name: '照り焼きチキン', hint: 'ごはんと照り焼き', need: [RICE_IDS, ['teriyaki']] },
+  {
+    name: '点心セット',
+    hint: '中華を 2 種',
+    need: [
+      ['gyoza', 'harumaki'],
+      ['shumai', 'gyoza', 'harumaki'],
+    ],
+  },
+  {
+    name: 'おしょうゆ添え',
+    hint: '点心にしょうゆ入れ',
+    need: [['shoyu'], ['gyoza', 'shumai', 'harumaki']],
+  },
+  {
+    name: 'ふりかけごはん',
+    hint: 'ごはんにふりかけ',
+    need: [RICE_IDS, ['furikake', 'gomashio', 'shake', 'soboro']],
+  },
+  { name: 'ごはんのお供', hint: 'ごはんと漬物・佃煮', need: [RICE_IDS, ['shibazuke', 'kombu']] },
+  { name: '本格カレー', hint: 'カレーに赤い漬物', need: [['curry'], ['fukujin']] },
+  {
+    name: 'おめでた紅白',
+    hint: 'かまぼこと赤いもの',
+    need: [['kamaboko'], ['ume', 'benishoga']],
+  },
+  { name: '喫茶店の味', hint: 'ナポリタンに粉チーズ', need: [['napolitan'], ['cheese']] },
+  {
+    name: 'カップ盛り',
+    hint: 'アルミカップにおかず',
+    need: [
+      ['alucup', 'alucup_red', 'alucup_green', 'alucup_yellow', 'alucup_sq'],
+      ['napolitan', 'macaroni', 'potesara'],
+    ],
+  },
+  {
+    name: 'お子様ランチ',
+    hint: '旗を立てた洋食',
+    need: [['pick_flag'], ['hamburg', 'ebi', 'napolitan']],
+  },
+  { name: 'おばんざい', hint: '煮物を 2 種', need: [['satoimo'], ['ganmo']] },
 ];
 
 /** 成立しているコンボ名 */

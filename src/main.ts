@@ -351,7 +351,7 @@ function selectFood(def: FoodDef | null): void {
   for (const [id, b] of foodBtns) b.classList.toggle('on', id === def?.id);
   if (def?.category === 'ソース') {
     sfx.select();
-    const sauce = ['worcester', 'ketchup', 'mayo'].includes(def.id);
+    const sauce = ['worcester', 'ketchup', 'mayo', 'tartar'].includes(def.id);
     setHint(
       def.id === 'curry'
         ? 'カレー：押している間そそぐ（ゆっくり動かすと流れる）'

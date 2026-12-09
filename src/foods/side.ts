@@ -3,18 +3,7 @@ import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { spiralTexture } from '../textures';
-import {
-  memo,
-  std,
-  glossy,
-  mesh,
-  group,
-  bumpify,
-  starShape,
-  cupGeometry,
-  RZ,
-  type FoodDef,
-} from './kit';
+import { memo, std, glossy, mesh, group, bumpify, starShape, type FoodDef } from './kit';
 
 function lettuceGeo(): THREE.BufferGeometry {
   return memo('g.lettuce', () => {
@@ -193,105 +182,115 @@ export const SIDE: FoodDef[] = [
       ),
   },
   {
-    id: 'corn',
-    name: 'コーンカップ',
-    category: '副菜',
-    nutri: { veg: 0.5 },
-    colors: { yellow: 1 },
-    amount: 0.6,
-    edible: true,
-    mass: 1,
-    pitch: 1.0,
-    shapes: () => [{ kind: 'cyl', rt: 1.75, rb: 1.35, h: 1.8, seg: 10 }],
-    build: () => {
-      const cornGeo = memo('g.corn', () => {
-        const parts: THREE.BufferGeometry[] = [];
-        const fill = new THREE.CircleGeometry(1.68, 32);
-        fill.rotateX(-Math.PI / 2);
-        fill.translate(0, 0.55, 0);
-        parts.push(fill.toNonIndexed());
-        let seed = 1;
-        const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-        for (let r = 0; r < 1.45; r += 0.42) {
-          const n = Math.max(1, Math.round((r * Math.PI * 2) / 0.42));
-          for (let k = 0; k < n; k++) {
-            const a = (k / n) * Math.PI * 2 + r;
-            const s = new THREE.SphereGeometry(0.24, 8, 6);
-            s.scale(1, 0.8, 0.85);
-            s.translate(Math.cos(a) * r, 0.7 + rnd() * 0.15 - r * 0.05, Math.sin(a) * r);
-            parts.push(s.toNonIndexed());
-          }
-        }
-        return mergeGeometries(parts);
-      });
-      return group(
-        mesh(
-          cupGeometry(),
-          memo('m.cup', () => std('#f6c6d2', 0.6, { side: THREE.DoubleSide })),
-        ),
-        mesh(
-          cornGeo,
-          memo('m.corn', () => glossy('#f5c518', 0.35, 0.5)),
-        ),
-      );
-    },
-  },
-  {
     id: 'chikuwa',
-    name: 'ちくわ',
+    name: 'ちくわきゅうり',
+    short: 'ちくわ',
     category: '副菜',
-    nutri: { main: 0.3 },
-    colors: { brown: 0.6, white: 0.4 },
+    nutri: { main: 0.2, veg: 0.2 },
+    colors: { brown: 0.4, white: 0.3, green: 0.3 },
     amount: 0.5,
     edible: true,
     mass: 0.5,
-    round: true,
     pitch: 1.1,
-    shapes: () => [{ kind: 'cyl', rt: 0.8, rb: 0.8, h: 4.0, seg: 10, rot: RZ }],
+    // ななめに切った 2 切れを並べたもの
+    shapes: () => [{ kind: 'box', half: [1.75, 0.8, 1.6] }],
     build: () => {
-      const g = memo('g.chikuwa', () => {
-        const prof = [
-          [0.42, -1.95],
-          [0.72, -2.0],
-          [0.8, -1.85],
-          [0.8, 1.85],
-          [0.72, 2.0],
-          [0.42, 1.95],
-          [0.38, 0],
-          [0.42, -1.95],
-        ].map(([r, y]) => new THREE.Vector2(r, y));
-        const curve = new THREE.SplineCurve(prof);
-        const l = new THREE.LatheGeometry(curve.getPoints(36), 28);
-        const p = l.attributes.position;
+      const L = 2.2;
+      const SHEAR = 0.75;
+      // 断面を斜めにする：高さに応じて長さ方向へずらす（2 つの切り口は平行）
+      const shear = (g: THREE.BufferGeometry) => {
+        const p = g.attributes.position;
+        for (let i = 0; i < p.count; i++) p.setX(i, p.getX(i) + p.getY(i) * SHEAR);
+        g.computeVertexNormals();
+        return g;
+      };
+      const tube = memo('g.chikuwa_tube', () => {
+        const c = new THREE.CylinderGeometry(0.8, 0.8, L, 40, 24, true);
+        c.rotateZ(Math.PI / 2);
+        // 焼き色：上側ほどこんがり、ところどころ濃い焼きムラ
+        const p = c.attributes.position;
+        const brown = new THREE.Color('#b9702f');
+        const dark = new THREE.Color('#6f3a16');
+        const cream = new THREE.Color('#f2e3c4');
+        const col = new THREE.Color();
         const cols: number[] = [];
-        const brown = new THREE.Color('#c98345');
-        const dark = new THREE.Color('#94562a');
-        const cream = new THREE.Color('#f2e3c6');
-        const c = new THREE.Color();
         for (let i = 0; i < p.count; i++) {
           const x = p.getX(i);
           const y = p.getY(i);
           const z = p.getZ(i);
-          const r = Math.hypot(x, z);
-          if (r > 0.7 && Math.abs(y) < 1.9) {
-            const a = Math.atan2(z, x);
-            const k = 0.5 + 0.5 * Math.sin(y * 4 + Math.sin(a * 3) * 1.5);
-            c.copy(brown).lerp(dark, k * 0.7);
-          } else c.copy(cream);
-          cols.push(c.r, c.g, c.b);
+          const a = Math.atan2(z, y);
+          // ちくわらしい、ねじれた焼き目の筋
+          const k = Math.pow(0.5 + 0.5 * Math.sin(x * 7 + a * 2 + Math.sin(a * 5) * 0.8), 2);
+          const top = THREE.MathUtils.smoothstep(y, -0.7, 0.1);
+          col
+            .copy(cream)
+            .lerp(brown, top)
+            .lerp(dark, k * 0.7 * top);
+          cols.push(col.r, col.g, col.b);
         }
-        l.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3));
-        l.rotateZ(Math.PI / 2);
-        return l;
+        c.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3));
+        return shear(c);
       });
-      return group(
-        mesh(
-          g,
-          memo('m.chikuwa', () =>
-            std('#ffffff', 0.6, { vertexColors: true, side: THREE.DoubleSide }),
-          ),
-        ),
+      const face = memo('g.chikuwa_face', () => {
+        const parts: THREE.BufferGeometry[] = [];
+        for (const side of [-1, 1]) {
+          const r = new THREE.RingGeometry(0.38, 0.8, 32, 1);
+          r.rotateY((side * Math.PI) / 2);
+          r.translate((side * L) / 2, 0, 0);
+          parts.push(r);
+        }
+        return shear(mergeGeometries(parts));
+      });
+      const cuke = memo('g.chikuwa_cuke', () => {
+        const c = new THREE.CylinderGeometry(0.37, 0.37, L, 20, 1, true);
+        c.rotateZ(Math.PI / 2);
+        return shear(c);
+      });
+      const cukeFace = memo('g.chikuwa_cukeface', () => {
+        const parts: THREE.BufferGeometry[] = [];
+        for (const side of [-1, 1]) {
+          const c = new THREE.CircleGeometry(0.37, 24);
+          // 切り口：外側は濃い緑の皮、中は淡い緑、真ん中に種
+          const p = c.attributes.position;
+          const cols: number[] = [];
+          const skin = new THREE.Color('#2f6b2a');
+          const flesh = new THREE.Color('#cfe6a0');
+          const seed = new THREE.Color('#eef3cf');
+          const col = new THREE.Color();
+          for (let i = 0; i < p.count; i++) {
+            const rr = Math.hypot(p.getX(i), p.getY(i));
+            col.copy(seed).lerp(flesh, THREE.MathUtils.smoothstep(rr, 0.08, 0.18));
+            col.lerp(skin, THREE.MathUtils.smoothstep(rr, 0.3, 0.36));
+            cols.push(col.r, col.g, col.b);
+          }
+          c.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3));
+          c.rotateY((side * Math.PI) / 2);
+          c.translate((side * L) / 2 + side * 0.01, 0, 0);
+          parts.push(c);
+        }
+        return shear(mergeGeometries(parts));
+      });
+      const tubeMat = memo('m.chikuwa', () =>
+        std('#ffffff', 0.6, { vertexColors: true, side: THREE.DoubleSide }),
       );
+      const faceMat = memo('m.chikuwa_face', () => std('#f2e5c9', 0.65));
+      const cukeMat = memo('m.chikuwa_cuke', () => std('#2f6b2a', 0.45));
+      const cukeFaceMat = memo('m.chikuwa_cukeface', () =>
+        std('#ffffff', 0.5, { vertexColors: true }),
+      );
+      const piece = () =>
+        group(
+          mesh(tube, tubeMat),
+          mesh(face, faceMat),
+          mesh(cuke, cukeMat),
+          mesh(cukeFace, cukeFaceMat),
+        );
+      const a = piece();
+      a.position.set(-0.15, 0, -0.8);
+      const b = piece();
+      b.position.set(0.25, 0, 0.8);
+      b.rotation.y = 0.18;
+      return group(a, b);
     },
   },
   {

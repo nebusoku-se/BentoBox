@@ -6,6 +6,8 @@ import { OKAZU } from './okazu';
 import { SIDE } from './side';
 import { EXTRA } from './extra';
 import { TOPPINGS } from './toppings';
+import { CUPS } from './cups';
+import { BENTOYA } from './bentoya';
 
 export * from './kit';
 export * from './body';
@@ -68,7 +70,15 @@ function sized(def: FoodDef): FoodDef {
 }
 
 /** トレイに並ぶ順（タブの中ではこの順） */
-export const FOODS: FoodDef[] = [...STAPLE, ...OKAZU, ...SIDE, ...EXTRA, ...TOPPINGS].map(sized);
+export const FOODS: FoodDef[] = [
+  ...STAPLE,
+  ...OKAZU,
+  ...SIDE,
+  ...EXTRA,
+  ...BENTOYA,
+  ...CUPS,
+  ...TOPPINGS,
+].map(sized);
 
 export const FOOD_BY_ID = new Map(FOODS.map((f) => [f.id, f]));
 

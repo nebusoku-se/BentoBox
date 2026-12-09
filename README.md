@@ -31,7 +31,7 @@ npm run dev
 | ファイル | 役割 |
 | --- | --- |
 | `src/config.ts` | 調整値（上限数・重力・はみ出し判定など） |
-| `src/foods/` | 食材。`kit.ts`（型と共通の道具）、`body.ts`（物理）、`staple.ts` / `okazu.ts` / `side.ts` / `extra.ts` / `toppings.ts`（カテゴリごとの定義）、`sauceShape.ts`（ソースの帯・水たまりの形）、`index.ts`（一覧） |
+| `src/foods/` | 食材。`kit.ts`（型と共通の道具）、`body.ts`（物理）、`staple.ts` / `okazu.ts` / `side.ts` / `extra.ts` / `bentoya.ts`（お弁当屋さんの定番） / `cups.ts`（アルミカップ・しょうゆ入れ・ピック） / `toppings.ts`（カテゴリごとの定義）、`sauceShape.ts`（ソースの帯・水たまりの形）、`index.ts`（一覧） |
 | `src/boxes.ts` | 弁当箱 4 種の見た目と物理（壁・床・仕切り・フタ） |
 | `src/game.ts` | 配置・着地予測・つまむ（置き直し）・戻す/進む・入力・カメラ・撮影 |
 | `src/placed.ts` | 箱に入っている食材 1 つ分（見た目と物理の組） |

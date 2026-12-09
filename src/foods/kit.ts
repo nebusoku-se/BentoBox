@@ -1,6 +1,6 @@
 // 食材づくりの共通の道具と型
 import * as THREE from 'three';
-import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
+import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 
 // 単位はおおよそ cm。原点は物理ボディの中心と一致させる。
 
@@ -184,27 +184,6 @@ export function starShape(n: number, ro: number, ri: number): THREE.Shape {
   }
   s.closePath();
   return s;
-}
-
-/** 紙のおかずカップ（コーンやきんぴらで使う） */
-export function cupGeometry(): THREE.BufferGeometry {
-  return memo('g.cup', () => {
-    const c = new THREE.CylinderGeometry(1.75, 1.35, 1.7, 72, 1, true);
-    const p = c.attributes.position;
-    for (let i = 0; i < p.count; i++) {
-      const x = p.getX(i);
-      const z = p.getZ(i);
-      const a = Math.atan2(z, x);
-      const k = 1 + 0.035 * Math.cos(a * 24);
-      p.setX(i, x * k);
-      p.setZ(i, z * k);
-    }
-    c.computeVertexNormals();
-    const bottom = new THREE.CircleGeometry(1.36, 32);
-    bottom.rotateX(Math.PI / 2);
-    bottom.translate(0, -0.85, 0);
-    return mergeGeometries([c.toNonIndexed(), bottom.toNonIndexed()]);
-  });
 }
 
 export const riceMat = () => memo('m.rice', () => std('#ffffff', 0.6, { vertexColors: true }));
