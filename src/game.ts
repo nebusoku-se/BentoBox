@@ -16,10 +16,30 @@ import {
   type P2,
 } from './foods';
 import { riceFootprint, type RiceRect } from './rice';
-import { sauceRibbon, TOPPING_STYLE, toppingMaterial, toppingPiece } from './foods/toppings';
+import {
+  saucePool,
+  sauceRibbon,
+  TOPPING_STYLE,
+  toppingMaterial,
+  toppingPiece,
+} from './foods/toppings';
 
 /** ソース・薬味 1 回分の見た目（くっついた食材などの子になる） */
 type DecoPart = { mesh: THREE.Mesh; parent: THREE.Object3D };
+/** ソースの帯 1 本（くっつく物が変わるごとに分かれる）。点と法線はくっつく物の座標 */
+type SauceRun = {
+  def: FoodDef;
+  seed: number;
+  parent: THREE.Object3D;
+  pts: THREE.Vector3[];
+  ns: THREE.Vector3[];
+  mesh: THREE.Mesh | null;
+  /** 注ぐソース：点ごとの注いだ時間・今の広がり・広がれる上限 */
+  amt: number[];
+  rad: number[];
+  cap: number[];
+  builtAt: number;
+};
 /** 戻す・進むの単位 */
 type Move = { kind: 'move'; p: Placed; pos: CANNON.Vec3; quat: CANNON.Quaternion };
 type Action =
@@ -827,6 +847,7 @@ export class Game {
 
   private clearFoods(): void {
     if (this.held) this.discardHeld();
+    this.pools = [];
     // 箱やごはんにかけたソースも片づける（食材にかけた分は食材と一緒に消える）
     for (const a of this.history) {
       if (a.kind === 'deco') for (const pt of a.parts) pt.parent.remove(pt.mesh);
@@ -1121,6 +1142,7 @@ export class Game {
         }
       }
       this.world.step(CONFIG.fixedStep, dt, CONFIG.maxSubSteps);
+      this.updatePour(dt);
     }
     for (const p of this.placed) {
       const b = p.body;
@@ -1454,14 +1476,11 @@ export class Game {
     pieces: DecoPart[];
     soundT: number;
     /** ソースの帯：くっつく物が変わるごとに 1 本（点と法線はくっつく物の座標） */
-    runs: {
-      parent: THREE.Object3D;
-      pts: THREE.Vector3[];
-      ns: THREE.Vector3[];
-      mesh: THREE.Mesh | null;
-    }[];
+    runs: SauceRun[];
     seed: number;
   } | null = null;
+  /** 注いだあと、まだ広がっている水たまり（カレー） */
+  private pools: SauceRun[] = [];
   private downRay = new CANNON.RaycastResult();
 
   /** 当たった物の見た目（ソースはこの子にして、一緒に動くようにする） */
@@ -1544,6 +1563,13 @@ export class Game {
     const style = TOPPING_STYLE[st.def.id];
     const MAX = style.kind === 'sauce' ? 400 : 900;
     if (st.pieces.length >= MAX) return;
+    if (style.pool) {
+      // 注ぐ：指の下へ注ぎ口を動かす（注ぐ量は押している時間で増える）
+      const hit = this.surfaceAt(P.x, P.z, P.y + 3);
+      if (hit) this.addPourPoint(hit);
+      st.last = P;
+      return;
+    }
     if (style.kind === 'sauce') {
       // 指のあとを一定の間隔でたどり、真下の表面にしずくを置く
       const from = st.last ?? P;
@@ -1596,7 +1622,7 @@ export class Game {
     const n = hit.normal.clone().transformDirection(inv);
     let run = st.runs[st.runs.length - 1];
     if (!run || run.parent !== parent) {
-      run = { parent, pts: [], ns: [], mesh: null };
+      run = this.newRun(parent);
       st.runs.push(run);
     }
     const lastPt = run.pts[run.pts.length - 1];
@@ -1606,20 +1632,116 @@ export class Game {
     return true;
   }
 
+  private newRun(parent: THREE.Object3D): SauceRun {
+    const st = this.stroke!;
+    return {
+      def: st.def,
+      seed: st.seed + st.runs.length,
+      parent,
+      pts: [],
+      ns: [],
+      mesh: null,
+      amt: [],
+      rad: [],
+      cap: [],
+      builtAt: -1,
+    };
+  }
+
   /** 伸びている帯（いちばん新しい 1 本）を作り直す */
-  private rebuildSauce(): void {
-    const st = this.stroke;
-    const run = st?.runs[st.runs.length - 1];
-    if (!st || !run) return;
-    const geo = sauceRibbon(st.def.id, run.pts, run.ns, st.seed + st.runs.length);
+  private rebuildSauce(run = this.stroke?.runs[this.stroke.runs.length - 1]): void {
+    if (!run || !run.pts.length) return;
+    const geo = TOPPING_STYLE[run.def.id].pool
+      ? saucePool(run.def.id, run.pts, run.ns, run.seed, run.rad)
+      : sauceRibbon(run.def.id, run.pts, run.ns, run.seed);
+    run.builtAt = this.time;
     if (run.mesh) {
       run.mesh.geometry.dispose();
       run.mesh.geometry = geo;
     } else {
-      run.mesh = new THREE.Mesh(geo, toppingMaterial(st.def.id));
+      run.mesh = new THREE.Mesh(geo, toppingMaterial(run.def.id));
       run.mesh.castShadow = true;
       run.parent.add(run.mesh);
     }
+  }
+
+  // ---------- 注ぐ（カレー） ----------
+
+  /** 注ぎ口を指の下へ。前の点から離れたら新しい注ぎ口を作る */
+  private addPourPoint(hit: {
+    pos: THREE.Vector3;
+    normal: THREE.Vector3;
+    body: CANNON.Body | null;
+  }): void {
+    const st = this.stroke;
+    if (!st) return;
+    const style = TOPPING_STYLE[st.def.id];
+    if (st.runs.reduce((a, r) => a + r.pts.length, 0) >= 160) return;
+    const parent = this.decoParent(hit.body);
+    parent.updateMatrixWorld(true);
+    const inv = parent.matrixWorld.clone().invert();
+    const local = hit.pos.clone().applyMatrix4(inv);
+    let run = st.runs[st.runs.length - 1];
+    if (!run || run.parent !== parent) {
+      run = this.newRun(parent);
+      st.runs.push(run);
+      this.pools.push(run);
+    }
+    const last = run.pts[run.pts.length - 1];
+    if (last && last.distanceTo(local) < style.r * 0.5) return;
+    run.pts.push(local);
+    run.ns.push(hit.normal.clone().transformDirection(inv));
+    run.amt.push(0);
+    run.rad.push(0.12);
+    run.cap.push(this.pourCap(hit, parent));
+    this.rebuildSauce(run);
+  }
+
+  /** 注いだ所から、同じ物の上で平らに続く広さ（段差や別の物にぶつかるまで） */
+  private pourCap(hit: { pos: THREE.Vector3 }, parent: THREE.Object3D): number {
+    const MAX = 2.4;
+    const p = hit.pos;
+    for (let r = 0.35; r <= MAX; r += 0.25) {
+      for (let k = 0; k < 10; k++) {
+        const a = (k / 10) * Math.PI * 2;
+        const h = this.surfaceAt(p.x + Math.cos(a) * r, p.z + Math.sin(a) * r, p.y + 1.5);
+        if (!h || this.decoParent(h.body) !== parent || Math.abs(h.pos.y - p.y) > 0.45) {
+          return Math.max(0.35, r - 0.1);
+        }
+      }
+    }
+    return MAX;
+  }
+
+  /** 押している間は注ぎ口に注ぎ足し、注いだ分だけじわっと広げる */
+  private updatePour(dt: number): void {
+    const st = this.stroke;
+    if (st && TOPPING_STYLE[st.def.id].pool) {
+      const run = st.runs[st.runs.length - 1];
+      if (run && run.amt.length) {
+        run.amt[run.amt.length - 1] += dt;
+        st.soundT += dt;
+        if (st.soundT > 0.32) {
+          st.soundT = 0;
+          sfx.squeeze();
+        }
+      }
+    }
+    this.pools = this.pools.filter((run) => {
+      let moving = false;
+      for (let i = 0; i < run.rad.length; i++) {
+        const target = Math.min(run.cap[i], 0.45 + 0.85 * Math.sqrt(run.amt[i]));
+        const d = target - run.rad[i];
+        if (d > 0.004) {
+          // 液体らしく、はじめは速く、だんだんゆっくり広がる
+          run.rad[i] += d * Math.min(1, dt * 3.2);
+          moving = true;
+        }
+      }
+      if (moving && this.time - run.builtAt > 1 / 30) this.rebuildSauce(run);
+      const pouring = !!st && st.runs.includes(run);
+      return moving || pouring;
+    });
   }
 
   private endStroke(): void {

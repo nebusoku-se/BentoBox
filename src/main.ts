@@ -351,8 +351,14 @@ function selectFood(def: FoodDef | null): void {
   for (const [id, b] of foodBtns) b.classList.toggle('on', id === def?.id);
   if (def?.category === 'ソース') {
     sfx.select();
-    const sauce = ['worcester', 'ketchup', 'mayo', 'curry'].includes(def.id);
-    setHint(sauce ? `${def.name}：なぞってかける` : `${def.name}：タップ・なぞって散らす`);
+    const sauce = ['worcester', 'ketchup', 'mayo'].includes(def.id);
+    setHint(
+      def.id === 'curry'
+        ? 'カレー：押している間そそぐ（ゆっくり動かすと流れる）'
+        : sauce
+          ? `${def.name}：なぞってかける`
+          : `${def.name}：タップ・なぞって散らす`,
+    );
   } else if (def) {
     sfx.select();
     setHint(

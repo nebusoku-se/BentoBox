@@ -18,7 +18,7 @@ export interface ToppingStyle {
   /** 薬味：散らす半径 */
   spread: number;
   shape: 'drop' | 'flake' | 'ring' | 'grain';
-  /** ソース：線ではなく、とろっと広がる水たまりにする（カレー） */
+  /** ソース：なぞるのではなく、押している間注いで広げる（カレー） */
   pool?: boolean;
 }
 
@@ -270,7 +270,10 @@ export function sauceRibbon(
   seed = 0,
 ): THREE.BufferGeometry {
   const s = TOPPING_STYLE[id];
-  if (s.pool) return saucePool(id, pts, normals, seed);
+  if (s.pool) {
+    const [sp, sn] = pts.length > 1 ? smoothPath(pts, normals, s.r * 0.5, 0) : [pts, normals];
+    return saucePool(id, sp, sn, seed);
+  }
   if (pts.length === 1) {
     // タップだけ：ぽてっとしたひとしずく
     const g = new THREE.SphereGeometry(s.r * 1.6, 20, 12);
@@ -400,18 +403,19 @@ function smoothPath(
 }
 
 /**
- * とろっと広がるソース（カレー）。なぞった道のまわりに高さの場を作り、
- * 道どうしが近いところは溶け合って 1 つの水たまりになる。
- * 場が 0 のところは表面の少し下に沈めて見えなくする。
+ * 注いで広がるソース（カレー）の水たまり。
+ * 注いだ点ごとの広がり（半径）から高さの場を作り、重なったところは 1 つにつながる。
+ * 場の外の点はふちの線まで引き寄せて、表面の少し下に沈める。
  */
-function saucePool(
+export function saucePool(
   id: string,
   pts: THREE.Vector3[],
   normals: THREE.Vector3[],
   seed: number,
+  radii?: number[],
 ): THREE.BufferGeometry {
   const s = TOPPING_STYLE[id];
-  const [sp] = pts.length > 1 ? smoothPath(pts, normals, s.r * 0.5, 0) : [pts];
+  const rad = radii ?? pts.map(() => s.r);
   // 平均の法線を「上」とした平面に写す
   const n = new THREE.Vector3();
   for (const v of normals) n.add(v);
@@ -421,74 +425,76 @@ function saucePool(
   if (Math.abs(U.dot(n)) > 0.9) U.set(0, 0, 1);
   U.addScaledVector(n, -U.dot(n)).normalize();
   const V = new THREE.Vector3().crossVectors(n, U);
-  const o = sp[0];
-  const q = sp.map((p) => {
+  const o = pts[0];
+  const q = pts.map((p, i) => {
     const d = p.clone().sub(o);
-    return [d.dot(U), d.dot(V), d.dot(n)] as const;
+    return [d.dot(U), d.dot(V), d.dot(n), Math.max(0.05, rad[i])] as const;
   });
-  const R = s.r;
-  const H = s.r * s.flat * 2;
+  // 深さ：広がるほど少しずつ浅く（でも薄くなりすぎない）
+  const H0 = s.r * s.flat * 2;
   let minU = Infinity;
   let maxU = -Infinity;
   let minV = Infinity;
   let maxV = -Infinity;
-  for (const [u, v] of q) {
-    minU = Math.min(minU, u);
-    maxU = Math.max(maxU, u);
-    minV = Math.min(minV, v);
-    maxV = Math.max(maxV, v);
+  for (const [u, v, , r] of q) {
+    minU = Math.min(minU, u - r * 1.2);
+    maxU = Math.max(maxU, u + r * 1.2);
+    minV = Math.min(minV, v - r * 1.2);
+    maxV = Math.max(maxV, v + r * 1.2);
   }
-  const pad = R * 1.4;
-  minU -= pad;
-  maxU += pad;
-  minV -= pad;
-  maxV += pad;
-  const cell = Math.max(0.07, Math.sqrt(((maxU - minU) * (maxV - minV)) / 3000));
+  const cell = Math.max(0.06, Math.sqrt(((maxU - minU) * (maxV - minV)) / 2500));
   const nu = Math.ceil((maxU - minU) / cell);
   const nv = Math.ceil((maxV - minV) / cell);
   const pos: number[] = [];
   const live: boolean[] = [];
+  const segN = Math.max(1, q.length - 1);
   for (let j = 0; j <= nv; j++) {
     for (let i = 0; i <= nu; i++) {
       const u = minU + i * cell;
       const v = minV + j * cell;
-      // いちばん近い線分までの距離（重なったところは 1 つにつながる）
-      let best = Infinity;
-      let hBest = 0;
+      // ふちのゆらぎ（型抜きっぽさを消す）
+      const wob =
+        1 +
+        0.07 * Math.sin(u * 2.3 + seed) * Math.cos(v * 1.9 - seed) +
+        0.04 * Math.sin(u * 5.1 - v * 4.3 + seed * 2);
+      // いちばん「中」にいる線分（点どうしは半径を補間してつなぐ）
+      let bestF = -Infinity;
+      let hB = 0;
       let cu = 0;
       let cv = 0;
-      const segN = Math.max(1, q.length - 1);
+      let rB = 1;
+      let dB = 0;
       for (let a = 0; a < segN; a++) {
         const A = q[a];
-        const Bq = q[Math.min(q.length - 1, a + 1)];
-        const du = Bq[0] - A[0];
-        const dv = Bq[1] - A[1];
+        const B = q[Math.min(q.length - 1, a + 1)];
+        const du = B[0] - A[0];
+        const dv = B[1] - A[1];
         const l2 = du * du + dv * dv;
         const t =
           l2 > 1e-9 ? Math.max(0, Math.min(1, ((u - A[0]) * du + (v - A[1]) * dv) / l2)) : 0;
-        const d = Math.hypot(u - A[0] - du * t, v - A[1] - dv * t);
-        if (d < best) {
-          best = d;
-          hBest = A[2] + (Bq[2] - A[2]) * t;
-          cu = A[0] + du * t;
-          cv = A[1] + dv * t;
+        const px = A[0] + du * t;
+        const py = A[1] + dv * t;
+        const d = Math.hypot(u - px, v - py);
+        const r = (A[3] + (B[3] - A[3]) * t) * wob;
+        const f = 1 - (d / r) ** 2;
+        if (f > bestF) {
+          bestF = f;
+          hB = A[2] + (B[2] - A[2]) * t;
+          cu = px;
+          cv = py;
+          rB = r;
+          dB = d;
         }
       }
-      const ds = best;
-      // ふちを少しゆらして、型抜きっぽさを消す
-      const ang = Math.atan2(v, u);
-      const rr =
-        R * (1 + 0.08 * Math.sin(ang * 5 + seed) + 0.05 * Math.sin(u * 3.1 + v * 2.3 + seed));
-      const f = 1 - (ds / rr) ** 2;
-      const thick = f > 0 ? H * Math.pow(f, 0.35) : -0.012;
-      live.push(f > 0);
-      const h = hBest + thick + (f > 0 ? H * 0.05 : 0);
-      // 外側の点はふちの線まで引き寄せる → 格子のギザギザが出ない
+      const H = H0 * Math.min(1, 0.45 + rB / (s.r * 2.2)) * Math.min(1, rB / (s.r * 0.8));
+      const isLive = bestF > 0;
+      live.push(isLive);
+      const h = hB + (isLive ? H * Math.pow(bestF, 0.3) + H * 0.04 : -0.012);
       let pu = u;
       let pv = v;
-      if (f <= 0 && best > 1e-6) {
-        pu = cu + ((u - cu) / best) * rr;
-        pv = cv + ((v - cv) / best) * rr;
+      if (!isLive && dB > 1e-6) {
+        pu = cu + ((u - cu) / dB) * rB;
+        pv = cv + ((v - cv) / dB) * rB;
       }
       pos.push(
         o.x + U.x * pu + V.x * pv + n.x * h,
