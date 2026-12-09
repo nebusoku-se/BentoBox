@@ -70,7 +70,9 @@ export function initDev(api: typeof Api): void {
   };
 
   const fill = async (n: number, ids?: string[]) => {
-    const pool = ids?.length ? ids.map((id) => FOOD_BY_ID.get(id)!).filter(Boolean) : FOODS;
+    const pool = ids?.length
+      ? ids.map((id) => FOOD_BY_ID.get(id)!).filter(Boolean)
+      : FOODS.filter((f) => f.id !== 'rice');
     for (let i = 0; i < n; i++) {
       const def = pool[Math.floor(Math.random() * pool.length)];
       const { x, z } = randomPoint();
@@ -94,6 +96,8 @@ export function initDev(api: typeof Api): void {
     const idx = BOXES.findIndex((b) => b.id === boxId);
     if (idx >= 0) game.setBox(idx);
     api.startPlay();
+    // ?rice が無ければ、ごはんの段階は飛ばしておかずから（自動テスト用）
+    if (!q.has('rice')) game.setPhase('okazu');
     game.snapCamera();
     const n = Number(q.get('fill') ?? 0);
     void (async () => {

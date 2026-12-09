@@ -2,13 +2,13 @@
 import type { Bento } from './boxes';
 import { insetConvex, polyArea, type P2 } from './foods/riceSlab';
 
-export interface RiceSize {
-  /** 横（cm） */
-  x: number;
-  /** 高さ（cm） */
-  y: number;
-  /** 奥行き（cm） */
-  z: number;
+/** ごはんの長方形（箱と同じ向き。x0 < x1, z0 < z1）と高さ（cm） */
+export interface RiceRect {
+  x0: number;
+  x1: number;
+  z0: number;
+  z1: number;
+  h: number;
 }
 
 /** 半平面 a·p <= c で多角形を切る（Sutherland–Hodgman の 1 辺分） */
@@ -44,23 +44,22 @@ export function clipConvex(subject: P2[], clip: P2[]): P2[] {
 }
 
 /** 箱の内側（と仕切りのマス）で切り抜いた、ごはんの底面。小さすぎれば null */
-export function riceFootprint(b: Bento, x: number, z: number, size: RiceSize): P2[] | null {
-  const hx = size.x / 2;
-  const hz = size.z / 2;
+export function riceFootprint(b: Bento, r: RiceRect): P2[] | null {
   let poly: P2[] = [
-    [x - hx, z - hz],
-    [x + hx, z - hz],
-    [x + hx, z + hz],
-    [x - hx, z + hz],
+    [r.x0, r.z0],
+    [r.x1, r.z0],
+    [r.x1, r.z1],
+    [r.x0, r.z1],
   ];
   // 内壁から少しだけ離す（ぴったりだと壁にめり込んで見える）
   const wall = insetConvex(b.inner, 0.04);
   poly = clipConvex(poly, wall.length >= 3 ? wall : b.inner);
-  // 仕切り：指のある側のマスだけに収める
+  // 仕切り：長方形の中心がある側のマスだけに収める
+  const x = (r.x0 + r.x1) / 2;
+  const z = (r.z0 + r.z1) / 2;
   for (const d of b.def.dividers ?? []) {
     const gap = 0.04;
     if (d.w > d.d) {
-      // 横長の仕切り（z = d.z の線）
       const edge = d.d / 2 + gap;
       poly = z >= d.z ? clipHalf(poly, 0, -1, -(d.z + edge)) : clipHalf(poly, 0, 1, d.z - edge);
     } else {

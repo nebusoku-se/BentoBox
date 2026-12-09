@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import './style.css';
 import { Game } from './game';
 import { BOXES } from './boxes';
-import { FOODS, type FoodDef } from './foods';
+import { FOOD_BY_ID as FOOD_BY_ID_MAIN, FOODS, type FoodDef } from './foods';
 import { ATLAS_COLS, makeThumbs } from './thumbs';
 import { bookKey, colorShares, COLORS, findCombos, scoreBento, type ScoreResult } from './scoring';
 import { todayLabel, todaysTheme, type Theme } from './themes';
@@ -53,7 +53,9 @@ function updateInsets(): void {
     const top = (
       banner.classList.contains('hidden') ? document.querySelector('.topbar')! : banner
     ).getBoundingClientRect();
-    const bottom = document.querySelector('.bottombar')!.getBoundingClientRect();
+    const bottom = (
+      game.phase === 'rice' ? $('rice-bar') : document.querySelector('.bottombar')!
+    ).getBoundingClientRect();
     game.insets = { top: top.bottom + 6, bottom: h - bottom.top + 6 };
   } else {
     game.insets = { top: 0, bottom: 0 };
@@ -145,9 +147,8 @@ function startPlay(): void {
   }
   knownCombos = new Set();
   comboQueue.length = 0;
-  updateInsets();
   updateHud();
-  setHint('下のトレイから食材を選んでね');
+  applyPhase(game.phase);
 }
 
 function toTitle(): void {
@@ -212,11 +213,26 @@ const tabBtns = TABS.map((t) => {
 function setTab(cat: Food['category']): void {
   currentTab = cat;
   TABS.forEach((t, i) => tabBtns[i].classList.toggle('on', t.cat === cat));
-  for (const def of FOODS) foodBtns.get(def.id)!.classList.toggle('hidden', def.category !== cat);
+  for (const [id, b] of foodBtns) {
+    b.classList.toggle('hidden', FOOD_BY_ID_MAIN.get(id)!.category !== cat);
+  }
+  riceEditBtn.classList.toggle('hidden', cat !== '主食');
   tray.scrollLeft = 0;
 }
 
+// 「ごはん」タブの先頭：ごはんの段階に戻る
+const riceEditBtn = document.createElement('button');
+riceEditBtn.className = 'food-btn rice-edit';
+riceEditBtn.innerHTML = `<i class="cup"><i class="thumb"></i></i><span>ごはんを直す</span>`;
+riceEditBtn.addEventListener('click', () => {
+  sfx.initAudio();
+  sfx.select();
+  game.setPhase('rice');
+});
+tray.appendChild(riceEditBtn);
+
 for (const def of FOODS) {
+  if (def.id === 'rice') continue; // ごはんは最初の段階で詰める
   const b = document.createElement('button');
   b.className = 'food-btn';
   b.innerHTML = `<i class="cup"><i class="thumb"></i></i><span>${def.short ?? def.name}</span>`;
@@ -243,8 +259,16 @@ async function loadThumbs(): Promise<void> {
   }
   const rows = Math.ceil(ids.length / ATLAS_COLS);
   const missing: FoodDef[] = [];
+  // 「ごはんを直す」には、ごはんの絵を使う
+  const riceThumb = riceEditBtn.querySelector<HTMLElement>('.thumb')!;
   for (const def of FOODS) {
-    const el = foodBtns.get(def.id)!.querySelector<HTMLElement>('.thumb')!;
+    const btn = foodBtns.get(def.id);
+    const el = btn
+      ? btn.querySelector<HTMLElement>('.thumb')!
+      : def.id === 'rice'
+        ? riceThumb
+        : null;
+    if (!el) continue;
     const i = ids.indexOf(def.id);
     if (i < 0) {
       missing.push(def);
@@ -261,7 +285,8 @@ async function loadThumbs(): Promise<void> {
     setTimeout(() => {
       const made = makeThumbs(missing);
       for (const def of missing) {
-        const el = foodBtns.get(def.id)!.querySelector<HTMLElement>('.thumb')!;
+        const btn = foodBtns.get(def.id);
+        const el = btn ? btn.querySelector<HTMLElement>('.thumb')! : riceThumb;
         el.style.backgroundImage = `url(${made.get(def.id)})`;
         el.style.backgroundSize = '100% 100%';
       }
@@ -283,45 +308,48 @@ game.onCamDrag = (active) => {
   $('cam-reset').classList.toggle('hidden', !game.isCameraMoved);
 };
 
-// 敷き詰めるごはんの大きさ
-function updateRicePanel(): void {
-  const on = game.selected?.id === 'rice' && game.mode === 'play';
-  $('rice-panel').classList.toggle('hidden', !on);
-  if (!on) return;
-  const s = game.riceSize;
-  $('rice-x').textContent = `${s.x}cm`;
-  $('rice-z').textContent = `${s.z}cm`;
-  $('rice-y').textContent = `${s.y}cm`;
+// ---------- ごはんの段階 ----------
+
+function updateRiceBar(): void {
+  const sz = game.riceSize;
+  $('rice-size').textContent = sz
+    ? `横 ${sz.x.toFixed(1)} × 奥 ${sz.z.toFixed(1)} × 高さ ${sz.h.toFixed(1)} cm`
+    : 'ごはんなし';
+  $('rice-none').textContent = sz ? 'ごはんなし' : 'ごはんを入れる';
 }
-for (const btn of document.querySelectorAll<HTMLButtonElement>('#rice-panel [data-k]')) {
-  btn.addEventListener('click', () => {
-    const k = btn.dataset.k as 'x' | 'y' | 'z';
-    game.setRiceSize({ [k]: game.riceSize[k] + Number(btn.dataset.d) });
-    sfx.click();
-    updateRicePanel();
-  });
+
+function applyPhase(phase: 'rice' | 'okazu'): void {
+  const rice = phase === 'rice';
+  $('rice-bar').classList.toggle('hidden', !rice);
+  document.querySelector('.bottombar')!.classList.toggle('hidden', rice);
+  $('push').classList.toggle('hidden', rice);
+  $('finish').classList.toggle('hidden', rice);
+  if (rice) setHint('角のつまみで大きさ、▲で高さを決めよう');
+  else setHint('下のトレイから食材を選んでね');
+  updateRiceBar();
+  updateInsets();
 }
-$('rice-full').addEventListener('click', () => {
-  const f = game.riceFullSize;
-  game.setRiceSize({ x: f.x, z: f.z });
-  sfx.click();
-  updateRicePanel();
+game.onPhase = applyPhase;
+game.onRiceChange = updateRiceBar;
+
+$('rice-next').addEventListener('click', () => {
+  sfx.select();
+  game.setPhase('okazu');
 });
-$('rice-half').addEventListener('click', () => {
-  const f = game.riceFullSize;
-  game.setRiceSize({ x: Math.round(f.x / 2), z: f.z });
+$('rice-none').addEventListener('click', () => {
   sfx.click();
-  updateRicePanel();
+  if (game.rice) game.clearRice();
+  else {
+    const b = game.bento.bounds;
+    game.setRice({ x0: b.minX, x1: (b.minX + b.maxX) / 2, z0: b.minZ, z1: b.maxZ, h: 2.5 });
+  }
 });
 
 function selectFood(def: FoodDef | null): void {
   game.select(def);
   if (def) pushBtn.classList.remove('on');
   for (const [id, b] of foodBtns) b.classList.toggle('on', id === def?.id);
-  if (def?.id === 'rice') {
-    sfx.select();
-    setHint('ごはん：大きさを決めて、タップで敷く');
-  } else if (def) {
+  if (def) {
     sfx.select();
     setHint(
       isMouse
@@ -339,10 +367,8 @@ function updateHud(): void {
   const c = $('count');
   c.textContent = `${n}/${CONFIG.maxFoods}`;
   c.classList.toggle('full', game.full);
-  const rotatable = !!game.selected && game.selected.id !== 'rice';
-  $<HTMLButtonElement>('rotate').disabled = !rotatable;
-  $<HTMLButtonElement>('tilt').disabled = !rotatable;
-  updateRicePanel();
+  $<HTMLButtonElement>('rotate').disabled = !game.selected;
+  $<HTMLButtonElement>('tilt').disabled = !game.selected;
   $('rotate').querySelector('span')!.textContent = `横 ${game.rotationDeg}°`;
   $('tilt').querySelector('span')!.textContent = `縦 ${game.pitchDeg}°`;
   $('cam-reset').classList.toggle('hidden', game.mode !== 'play' || !game.isCameraMoved);

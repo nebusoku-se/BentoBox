@@ -97,22 +97,15 @@
       <div id="theme-banner" class="hidden"></div>
       <div id="hint"></div>
       <div id="combo"></div>
-      <div id="rice-panel" class="rice-panel hidden">
-        <div class="rice-row">
-          <span>横</span><button data-k="x" data-d="-1">−</button><b id="rice-x"></b
-          ><button data-k="x" data-d="1">＋</button>
+      <div id="rice-bar" class="rice-bar hidden">
+        <div class="rice-title">まずは、ごはんを詰めよう</div>
+        <div class="rice-help">
+          <span class="grip-dot"></span>角をドラッグで大きさ・<b>▲</b>で高さ・真ん中で移動
         </div>
-        <div class="rice-row">
-          <span>奥</span><button data-k="z" data-d="-1">−</button><b id="rice-z"></b
-          ><button data-k="z" data-d="1">＋</button>
-        </div>
-        <div class="rice-row">
-          <span>高さ</span><button data-k="y" data-d="-0.5">−</button><b id="rice-y"></b
-          ><button data-k="y" data-d="0.5">＋</button>
-        </div>
-        <div class="rice-presets">
-          <button id="rice-full">全面</button>
-          <button id="rice-half">半分</button>
+        <div id="rice-size" class="rice-size"></div>
+        <div class="rice-actions">
+          <button id="rice-none" class="sub-btn">ごはんなし</button>
+          <button id="rice-next" class="main-btn small">おかずへ →</button>
         </div>
       </div>
       <button id="cam-reset" class="cam-reset-fab hidden" aria-label="視点を正面に戻す">
