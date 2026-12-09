@@ -25,6 +25,8 @@ export interface FoodDef {
   edible: boolean;
   mass: number;
   round?: boolean;
+  /** 倒れない（縦軸まわりにしか回らない）。バランなど */
+  upright?: boolean;
   /** 落下音の高さ */
   pitch: number;
   /** トレイ用の短い名前 */

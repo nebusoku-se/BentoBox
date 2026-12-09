@@ -324,7 +324,7 @@ function applyPhase(phase: 'rice' | 'okazu'): void {
   document.querySelector('.bottombar')!.classList.toggle('hidden', rice);
   $('push').classList.toggle('hidden', rice);
   $('finish').classList.toggle('hidden', rice);
-  if (rice) setHint('角のつまみで大きさ、▲で高さを決めよう');
+  if (rice) setHint('アイコンをドラッグして、ごはんの大きさを決めよう');
   else setHint('下のトレイから食材を選んでね');
   updateRiceBar();
   updateInsets();
@@ -367,6 +367,8 @@ function updateHud(): void {
   const c = $('count');
   c.textContent = `${n}/${CONFIG.maxFoods}`;
   c.classList.toggle('full', game.full);
+  $<HTMLButtonElement>('undo').disabled = !game.canUndo;
+  $<HTMLButtonElement>('redo').disabled = !game.canRedo;
   $<HTMLButtonElement>('rotate').disabled = !game.selected;
   $<HTMLButtonElement>('tilt').disabled = !game.selected;
   $('rotate').querySelector('span')!.textContent = `横 ${game.rotationDeg}°`;
@@ -461,6 +463,7 @@ game.onChange = () => {
 };
 
 $('undo').addEventListener('click', () => game.undo());
+$('redo').addEventListener('click', () => game.redo());
 
 let resetArmed = 0;
 $('reset').addEventListener('click', () => {
@@ -500,7 +503,8 @@ window.addEventListener('keydown', (e) => {
   } else if (e.key === 't' || e.key === 'T' || e.key === 'f' || e.key === 'F') {
     game.rotateVertical();
     updateHud();
-  } else if (e.key === 'z' && (e.ctrlKey || e.metaKey)) game.undo();
+  } else if ((e.key === 'y' || e.key === 'Z') && (e.ctrlKey || e.metaKey)) game.redo();
+  else if (e.key === 'z' && (e.ctrlKey || e.metaKey)) game.undo();
   else if (e.key === 'Escape') {
     selectFood(null);
     setPush(false);

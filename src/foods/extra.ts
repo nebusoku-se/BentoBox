@@ -129,10 +129,9 @@ export const EXTRA: FoodDef[] = [
     edible: false,
     mass: 0.3,
     pitch: 1.4,
-    shapes: () => [
-      { kind: 'box', half: [3, 1.5, 0.12] },
-      { kind: 'box', half: [2.6, 0.12, 0.7], pos: [0, -1.38, 0] },
-    ],
+    // 倒れない薄い板。底に足を付けると、ごはんなどのそばに置けなかった
+    upright: true,
+    shapes: () => [{ kind: 'box', half: [3, 1.5, 0.15] }],
     build: () => {
       const g = memo('g.baran', () => {
         const s = new THREE.Shape();

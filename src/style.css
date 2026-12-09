@@ -1421,3 +1421,33 @@ button:focus:not(:focus-visible) {
 #tray .rice-edit span {
   color: var(--shu);
 }
+
+.icon-btn:disabled {
+  opacity: 0.35;
+}
+
+/* 上のバー：戻す・進む・リセット・音・状態・完成が 1 行に収まるように */
+.topbar {
+  gap: 2px;
+  padding: 0 8px;
+}
+
+.topbar .icon-btn {
+  padding: 4px 5px;
+  white-space: nowrap;
+}
+
+.topbar .icon-btn span {
+  font-size: 9px;
+}
+
+.topbar #status {
+  min-width: 0;
+}
+
+.finish-btn {
+  white-space: nowrap;
+  flex: none;
+  padding: 8px 13px;
+  font-size: 18px;
+}

@@ -43,6 +43,62 @@ interface Cam {
   dist: number;
 }
 
+/** ごはんのつまみのアイコン（白い丸にオレンジの矢印） */
+function gripSprite(kind: 'resize' | 'height' | 'move'): THREE.Sprite {
+  const c = document.createElement('canvas');
+  c.width = c.height = 128;
+  const ctx = c.getContext('2d')!;
+  ctx.shadowColor = 'rgba(90,50,20,0.35)';
+  ctx.shadowBlur = 8;
+  ctx.shadowOffsetY = 3;
+  ctx.fillStyle = '#ffffff';
+  ctx.beginPath();
+  ctx.arc(64, 62, 50, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.shadowColor = 'transparent';
+  ctx.strokeStyle = '#e8915a';
+  ctx.lineWidth = 7;
+  ctx.stroke();
+  // 矢印（両端に三角）
+  const arrow = (x1: number, y1: number, x2: number, y2: number) => {
+    ctx.strokeStyle = '#d0682f';
+    ctx.fillStyle = '#d0682f';
+    ctx.lineWidth = 8;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(x1, y1);
+    ctx.lineTo(x2, y2);
+    ctx.stroke();
+    for (const [ax, ay, bx, by] of [
+      [x1, y1, x2, y2],
+      [x2, y2, x1, y1],
+    ]) {
+      const a = Math.atan2(ay - by, ax - bx);
+      ctx.beginPath();
+      ctx.moveTo(ax + Math.cos(a) * 6, ay + Math.sin(a) * 6);
+      ctx.lineTo(ax - Math.cos(a - 0.6) * 18, ay - Math.sin(a - 0.6) * 18);
+      ctx.lineTo(ax - Math.cos(a + 0.6) * 18, ay - Math.sin(a + 0.6) * 18);
+      ctx.closePath();
+      ctx.fill();
+    }
+  };
+  if (kind === 'resize') arrow(40, 86, 88, 38);
+  else if (kind === 'height') arrow(64, 28, 64, 96);
+  else {
+    arrow(30, 62, 98, 62);
+    arrow(64, 28, 64, 96);
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  const sp = new THREE.Sprite(
+    new THREE.SpriteMaterial({ map: tex, depthTest: false, transparent: true }),
+  );
+  sp.scale.setScalar(2.6);
+  sp.renderOrder = 10;
+  sp.visible = false;
+  return sp;
+}
+
 /** 対応端末で軽く震わせる */
 function buzz(ms: number): void {
   navigator.vibrate?.(ms);
@@ -94,8 +150,10 @@ export class Game {
   private riceItem: Placed | null = null;
   private riceObj = new THREE.Group();
   /** 角のつまみ（大きさ）と、上のつまみ（高さ） */
-  private riceCorner: THREE.Mesh;
-  private riceTop: THREE.Group;
+  /** つまみ：角＝大きさ、前の角＝高さ、真ん中＝移動（いつもカメラを向く丸いアイコン） */
+  private riceCorner: THREE.Sprite;
+  private riceTop: THREE.Sprite;
+  private riceMove: THREE.Sprite;
   private riceDrag: {
     kind: 'corner' | 'height' | 'move';
     start: RiceRect;
@@ -215,29 +273,12 @@ export class Game {
     this.pusher.visible = false;
     this.stage.scene.add(this.pusher);
 
-    // ごはんのつまみ
-    // 壁や食材の陰でも見えるよう、いつも手前に描く
-    const gripMat = new THREE.MeshStandardMaterial({
-      color: '#e8915a',
-      roughness: 0.4,
-      depthTest: false,
-    });
-    const ringMat = new THREE.MeshBasicMaterial({ color: '#ffffff', depthTest: false });
-    this.riceCorner = new THREE.Mesh(new THREE.SphereGeometry(0.9, 24, 16), gripMat);
-    const cornerRing = new THREE.Mesh(
-      new THREE.TorusGeometry(0.95, 0.15, 8, 32).rotateX(Math.PI / 2),
-      ringMat,
-    );
-    this.riceCorner.add(cornerRing);
-    this.riceTop = new THREE.Group();
-    const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 1.4, 8), ringMat);
-    stem.position.y = -0.7;
-    const arrow = new THREE.Mesh(new THREE.ConeGeometry(0.85, 1.3, 20), gripMat);
-    arrow.position.y = 0.5;
-    this.riceTop.add(stem, arrow);
-    for (const o of [this.riceCorner, cornerRing, stem, arrow]) o.renderOrder = 10;
-    this.riceCorner.visible = this.riceTop.visible = false;
-    this.stage.scene.add(this.riceObj, this.riceCorner, this.riceTop);
+    // ごはんのつまみ（壁や食材の陰でも見えるよう、いつも手前に描く）
+    this.riceCorner = gripSprite('resize');
+    this.riceTop = gripSprite('height');
+    this.riceMove = gripSprite('move');
+    this.riceMove.scale.setScalar(2.0);
+    this.stage.scene.add(this.riceObj, this.riceCorner, this.riceTop, this.riceMove);
 
     this.setBox(0);
     this.bindPointer();
@@ -433,17 +474,52 @@ export class Game {
     return this.placed.length >= CONFIG.maxFoods;
   }
 
+  /** 「戻す」で取り消した食材（「進む」で同じ位置・向きに置き直す） */
+  private redoStack: { def: FoodDef; pos: CANNON.Vec3; quat: CANNON.Quaternion }[] = [];
+
+  get canUndo(): boolean {
+    return this.placed.length > 0;
+  }
+
+  get canRedo(): boolean {
+    return this.redoStack.length > 0;
+  }
+
   undo(): void {
     const p = this.placed.pop();
     if (!p) return;
+    this.redoStack.push({
+      def: p.def,
+      pos: p.body.position.clone(),
+      quat: p.body.quaternion.clone(),
+    });
     this.removePlaced(p);
     this.wakeAll();
     sfx.undo();
     this.onChange?.();
   }
 
+  /** 戻した食材を、戻す前の位置・向きに置き直す */
+  redo(): void {
+    const r = this.redoStack.pop();
+    if (!r || this.full) return;
+    const body = makeBody(r.def, this.foodMat);
+    body.position.copy(r.pos);
+    body.quaternion.copy(r.quat);
+    this.world.addBody(body);
+    const obj = r.def.build();
+    obj.position.set(r.pos.x, r.pos.y, r.pos.z);
+    obj.quaternion.set(r.quat.x, r.quat.y, r.quat.z, r.quat.w);
+    this.stage.scene.add(obj);
+    this.addPlaced(r.def, obj, body);
+    this.wakeAll();
+    sfx.select();
+    this.onChange?.();
+  }
+
   reset(): void {
     if (this.placed.length === 0) return;
+    this.redoStack = [];
     this.clearFoods();
     sfx.whoosh();
     this.onChange?.();
@@ -472,11 +548,12 @@ export class Game {
       this.yawStep * CONFIG.rotateStep,
     );
     if (this.pitchStep) {
-      q.multiply(
-        new THREE.Quaternion().setFromAxisAngle(
-          new THREE.Vector3(1, 0, 0),
-          this.pitchStep * CONFIG.rotateStep,
-        ),
+      // 縦回転は、画面の奥行き方向（カメラに向かう水平な軸）まわり。
+      // 画面の上で時計の針のように回るので、俵むすびなどの棒も縦に立てられる
+      const a = this.cam.yaw;
+      const axis = new THREE.Vector3(Math.sin(a), 0, Math.cos(a));
+      q.premultiply(
+        new THREE.Quaternion().setFromAxisAngle(axis, this.pitchStep * CONFIG.rotateStep),
       );
     }
     return q;
@@ -548,9 +625,25 @@ export class Game {
     g.quaternion.copy(q);
     body.velocity.set(0, -6, 0);
     this.world.addBody(body);
+    this.addPlaced(def, g, body);
+    this.redoStack = []; // 新しく置いたら「進む」はできなくなる
+    // 次のゴースト
+    // 次のゴースト：落ちた食材が収まるまで少し隠す
+    this.ghost = def.build();
+    this.ghost.visible = false;
+    this.ghost.quaternion.copy(this.ghostTarget);
+    this.stage.scene.add(this.ghost);
+    this.marker.visible = false;
+    this.ghostHiddenUntil = this.time + 0.45;
+    this.onChange?.();
+    return true;
+  }
+
+  /** 置いた食材として登録する（着地の音・粒の演出つき） */
+  private addPlaced(def: FoodDef, obj: THREE.Object3D, body: CANNON.Body): Placed {
     const p: Placed = {
       def,
-      obj: g,
+      obj,
       body,
       lastSound: -1,
       lastRoll: 0,
@@ -570,16 +663,7 @@ export class Game {
       }
     });
     this.placed.push(p);
-    // 次のゴースト
-    // 次のゴースト：落ちた食材が収まるまで少し隠す
-    this.ghost = def.build();
-    this.ghost.visible = false;
-    this.ghost.quaternion.copy(this.ghostTarget);
-    this.stage.scene.add(this.ghost);
-    this.marker.visible = false;
-    this.ghostHiddenUntil = this.time + 0.45;
-    this.onChange?.();
-    return true;
+    return p;
   }
 
   private removePlaced(p: Placed): void {
@@ -591,6 +675,7 @@ export class Game {
   private clearFoods(): void {
     for (const p of this.placed) this.removePlaced(p);
     this.placed = [];
+    this.redoStack = [];
   }
 
   private wakeAll(): void {
@@ -1190,28 +1275,33 @@ export class Game {
     const r = this.rice;
     const show =
       this.phase === 'rice' && this.mode === 'play' && !!r && this.riceObj.children.length > 0;
-    this.riceCorner.visible = this.riceTop.visible = show;
+    this.riceCorner.visible = this.riceTop.visible = this.riceMove.visible = show;
     if (!show || !r) return;
     const poly = riceFootprint(this.bento, r)!;
-    // 角のつまみは、切り抜いた形のうち手前右の角にいちばん近い点に置く
-    let best = poly[0];
-    let bd = Infinity;
-    for (const p of poly) {
-      const d = Math.hypot(p[0] - r.x1, p[1] - r.z1);
-      if (d < bd) {
-        bd = d;
-        best = p;
-      }
-    }
-    const top = this.bento.floorTop + r.h;
-    // 壁際だと指でつかみにくいので、少しだけ内側へ
+    const top = this.bento.floorTop + r.h + 0.6;
     const c = this.riceObj.position;
-    const dx = c.x - best[0];
-    const dz = c.z - best[1];
-    const dl = Math.hypot(dx, dz) || 1;
-    const pull = Math.min(0.9, dl * 0.3);
-    this.riceCorner.position.set(best[0] + (dx / dl) * pull, top + 0.3, best[1] + (dz / dl) * pull);
-    this.riceTop.position.set(this.riceObj.position.x, top + 1.6, this.riceObj.position.z);
+    // 切り抜いた形のうち、(tx, tz) にいちばん近い角を、つかみやすいよう少し内側に
+    const cornerNear = (tx: number, tz: number): [number, number] => {
+      let best = poly[0];
+      let bd = Infinity;
+      for (const p of poly) {
+        const d = Math.hypot(p[0] - tx, p[1] - tz);
+        if (d < bd) {
+          bd = d;
+          best = p;
+        }
+      }
+      const dx = c.x - best[0];
+      const dz = c.z - best[1];
+      const dl = Math.hypot(dx, dz) || 1;
+      const pull = Math.min(1.1, dl * 0.35);
+      return [best[0] + (dx / dl) * pull, best[1] + (dz / dl) * pull];
+    };
+    const [rx, rz] = cornerNear(r.x1, r.z1); // 手前右：大きさ
+    const [hx, hz] = cornerNear(r.x0, r.z1); // 手前左：高さ
+    this.riceCorner.position.set(rx, top, rz);
+    this.riceTop.position.set(hx, top, hz);
+    this.riceMove.position.set(c.x, top, c.z);
   }
 
   /** つまみかごはん本体を触ったか */
@@ -1227,7 +1317,9 @@ export class Game {
     let kind: 'corner' | 'height' | 'move' | null = null;
     const dc = near(this.riceCorner);
     const dh = near(this.riceTop);
-    if (Math.min(dc, dh) < 34) kind = dc <= dh ? 'corner' : 'height';
+    const dm = near(this.riceMove);
+    const dmin = Math.min(dc, dh, dm);
+    if (dmin < 36) kind = dmin === dc ? 'corner' : dmin === dh ? 'height' : 'move';
     else {
       this.raycaster.setFromCamera(
         new THREE.Vector2(

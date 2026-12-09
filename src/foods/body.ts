@@ -74,6 +74,7 @@ export function makeBody(def: FoodDef, material: CANNON.Material): CANNON.Body {
     angularDamping: def.round ? 0.3 : 0.55,
   });
   addShapes(body, def, 1);
+  if (def.upright) body.angularFactor.set(0, 1, 0);
   body.allowSleep = true;
   body.sleepSpeedLimit = 0.3;
   body.sleepTimeLimit = 0.5;
