@@ -261,7 +261,7 @@ export const BENTOYA: FoodDef[] = [
     // 薄すぎると床を突き抜けるので、当たり判定は少し厚め
     shapes: () => [{ kind: 'box', half: [3.2, 0.09, 2.2] }],
     build: () => {
-      const g = memo('g.nori', () => {
+      const g = memo('g.norisheet', () => {
         const p = new THREE.PlaneGeometry(6.4, 4.4, 40, 28);
         p.rotateX(-Math.PI / 2);
         const a = p.attributes.position;
@@ -285,7 +285,7 @@ export const BENTOYA: FoodDef[] = [
       return group(
         mesh(
           g,
-          memo('m.nori', () =>
+          memo('m.norisheet', () =>
             std('#ffffff', 0.42, { vertexColors: true, side: THREE.DoubleSide }),
           ),
         ),
@@ -634,7 +634,7 @@ export const BENTOYA: FoodDef[] = [
     mass: 0.8,
     pitch: 1.05,
     // 2 個並べたもの
-    shapes: () => [{ kind: 'box', half: [2.0, 0.6, 1.7] }],
+    shapes: () => [{ kind: 'box', half: [2.0, 0.6, 1.7], pos: [0, 0.3, 0] }],
     build: () => {
       const g = memo('g.gyoza', () => {
         const s = new THREE.SphereGeometry(1, 48, 24);
@@ -740,7 +740,7 @@ export const BENTOYA: FoodDef[] = [
     edible: true,
     mass: 0.8,
     pitch: 0.95,
-    shapes: () => [{ kind: 'cyl', rt: 1.1, rb: 1.55, h: 1.4, seg: 10, pos: [0, 0.1, 0] }],
+    shapes: () => [{ kind: 'cyl', rt: 1.1, rb: 1.55, h: 1.75, seg: 10, pos: [0, -0.07, 0] }],
     build: () => {
       const elbows = bits(
         'g.macaroni',

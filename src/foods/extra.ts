@@ -239,7 +239,11 @@ export const EXTRA: FoodDef[] = [
     mass: 0.3,
     round: true,
     pitch: 1.3,
-    shapes: () => [{ kind: 'sphere', r: 0.78, pos: [0, -0.2, 0] }],
+    shapes: () => [
+      { kind: 'sphere', r: 0.78, pos: [0, -0.2, 0] },
+      // とがった先（球だけだと、先が下の物にめりこむ）
+      { kind: 'cyl', rt: 0.55, rb: 0.12, h: 0.5, seg: 8, pos: [0, -0.92, 0] },
+    ],
     build: () => {
       const g = memo('g.ichigo', () => {
         const curve = new THREE.SplineCurve(

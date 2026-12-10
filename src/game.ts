@@ -13,6 +13,7 @@ import type { ScoreInput } from './scoring';
 import { measureBento } from './measure';
 import { animateLid, LID_TOTAL, type LidAnim } from './lid';
 import { Fx } from './fx';
+import { pressUnder } from './press';
 
 /** 戻す・進むの単位 */
 type Move = { kind: 'move'; p: Placed; pos: CANNON.Vec3; quat: CANNON.Quaternion };
@@ -395,6 +396,12 @@ export class Game {
 
   /** 置いた順の履歴（食材とソース・薬味）と、「戻す」で取り消したもの */
   private history: Action[] = [];
+
+  private pressDeco(p: Placed): void {
+    const parts: DecoPart[] = [];
+    for (const a of this.history) if (a.kind === 'deco') parts.push(...a.parts);
+    if (parts.length) pressUnder(p.body, p.obj, parts);
+  }
   private redoStack: RedoItem[] = [];
 
   get canUndo(): boolean {
@@ -1057,6 +1064,10 @@ export class Game {
           p.still = 0;
         }
       }
+      // 落ち着いたら、下じきになったソース・薬味を底の下へ押しつぶす
+      const asleep = b.sleepState === CANNON.Body.SLEEPING;
+      if (asleep && !p.asleep) this.pressDeco(p);
+      p.asleep = asleep;
       if (
         this.physicsOn &&
         p.def.round &&

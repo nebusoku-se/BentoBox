@@ -114,10 +114,14 @@ export const STAPLE: FoodDef[] = [
     mass: 2.6,
     pitch: 0.75,
     shapes: () => {
-      const { cy } = oniGeo();
+      const { cy, bottom } = oniGeo();
       const c = (2.5 - 1.9 - 1.9) / 3;
       const pts = ONI_TRI.map(([x, y]) => [x * 0.9, c + (y - c) * 0.9 - cy] as [number, number]);
-      return [{ kind: 'prism', pts, depth: 2.5 }];
+      // 見た目の底（ふくらみの分だけ三角より下）まで判定をのばして、下の物にめりこまないように
+      const top = Math.max(...pts.map((q) => q[1]));
+      const low = Math.min(...pts.map((q) => q[1]));
+      const k = (top - bottom) / (top - low);
+      return [{ kind: 'prism', pts: pts.map(([x, y]) => [x, top - (top - y) * k]), depth: 2.5 }];
     },
     build: () => {
       const { geo, bottom } = oniGeo();

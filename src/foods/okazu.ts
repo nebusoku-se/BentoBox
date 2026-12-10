@@ -56,9 +56,9 @@ export const OKAZU: FoodDef[] = [
     mass: 1,
     pitch: 1.0,
     shapes: () => [
-      { kind: 'sphere', r: 1.05, pos: [-0.6, -0.05, 0.3] },
-      { kind: 'sphere', r: 1.05, pos: [0.6, -0.05, 0.3] },
-      { kind: 'sphere', r: 1.05, pos: [0, 0.05, -0.45] },
+      { kind: 'sphere', r: 1.12, pos: [-0.6, -0.17, 0.3] },
+      { kind: 'sphere', r: 1.12, pos: [0.6, -0.17, 0.3] },
+      { kind: 'sphere', r: 1.12, pos: [0, -0.07, -0.45] },
     ],
     build: () => {
       const g = memo('g.karaage', () => {
