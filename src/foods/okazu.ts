@@ -56,6 +56,7 @@ export const OKAZU: FoodDef[] = [
     edible: true,
     mass: 1,
     pitch: 1.0,
+    variants: [{ label: 'ふつう' }, { label: '大きめ', scale: 1.25 }],
     shapes: () => [
       { kind: 'sphere', r: 1.12, pos: [-0.6, -0.17, 0.3] },
       { kind: 'sphere', r: 1.12, pos: [0.6, -0.17, 0.3] },
@@ -113,6 +114,7 @@ export const OKAZU: FoodDef[] = [
     edible: true,
     mass: 2,
     pitch: 0.8,
+    variants: [{ label: 'ふつう' }, { label: '小さめ', scale: 0.78 }],
     shapes: () => [
       { kind: 'prism', pts: ellipsePts(2.5, 2.2, 12), depth: 1.45, rot: [-Math.PI / 2, 0, 0] },
     ],
@@ -190,6 +192,7 @@ export const OKAZU: FoodDef[] = [
     edible: true,
     mass: 1.3,
     pitch: 1.05,
+    variants: [{ label: 'ふつう' }, { label: '大きめ', scale: 1.3 }],
     // 曲がった胴と、反ったしっぽ（1 つの箱だと、しっぽが判定の外へはみ出す）
     shapes: () => [
       { kind: 'box', half: [2.5, 0.85, 0.92], pos: [-0.5, 0, -0.04] },
@@ -237,6 +240,7 @@ export const OKAZU: FoodDef[] = [
     edible: true,
     mass: 1.8,
     pitch: 0.85,
+    variants: [{ label: 'ふつう' }, { label: '小さめ', scale: 0.75 }],
     shapes: () => [{ kind: 'box', half: [3.1, 0.8, 1.4] }],
     build: () => {
       const g = memo('g.salmon', () => {

@@ -51,9 +51,8 @@ function scaleShape(s: ShapeSpec, k: number): ShapeSpec {
   }
 }
 
-function sized(def: FoodDef): FoodDef {
-  const k = SIZE[def.id];
-  if (!k) return def;
+/** 見た目と当たり判定を k 倍にした食材 */
+function scaled(def: FoodDef, k: number): FoodDef {
   return {
     ...def,
     mass: def.mass * k ** 3,
@@ -69,16 +68,35 @@ function sized(def: FoodDef): FoodDef {
   };
 }
 
+function sized(def: FoodDef): FoodDef {
+  const k = SIZE[def.id];
+  return k ? scaled(def, k) : def;
+}
+
+const RAW: FoodDef[] = [...STAPLE, ...OKAZU, ...SIDE, ...EXTRA, ...BENTOYA, ...CUPS, ...TOPPINGS];
+const RAW_BY_ID = new Map(RAW.map((f) => [f.id, f]));
+
 /** トレイに並ぶ順（タブの中ではこの順） */
-export const FOODS: FoodDef[] = [
-  ...STAPLE,
-  ...OKAZU,
-  ...SIDE,
-  ...EXTRA,
-  ...BENTOYA,
-  ...CUPS,
-  ...TOPPINGS,
-].map(sized);
+export const FOODS: FoodDef[] = RAW.map(sized);
+
+const variantCache = new Map<string, FoodDef>();
+/**
+ * 選んだ見た目・大きさの食材（i = 0 はふだんの形）。id はそのままなので、
+ * 点数やコンボでは同じ食材として数える
+ */
+export function variantOf(def: FoodDef, i: number): FoodDef {
+  const raw = RAW_BY_ID.get(def.id);
+  const v = raw?.variants?.[i];
+  if (!raw || !v || i === 0) return FOOD_BY_ID.get(def.id) ?? def;
+  const key = `${def.id}:${i}`;
+  let d = variantCache.get(key);
+  if (!d) {
+    d = sized({ ...raw, variant: i, shapes: v.shapes ?? raw.shapes, build: v.build ?? raw.build });
+    if (v.scale) d = { ...scaled(d, v.scale), amount: d.amount * v.scale ** 2 };
+    variantCache.set(key, d);
+  }
+  return d;
+}
 
 export const FOOD_BY_ID = new Map(FOODS.map((f) => [f.id, f]));
 

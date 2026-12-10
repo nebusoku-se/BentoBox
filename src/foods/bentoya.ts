@@ -249,6 +249,41 @@ function pickle(
 const vcol = (key: string, roughness: number) =>
   memo(key, () => std('#ffffff', roughness, { vertexColors: true }));
 
+const tonkatsuMat = () =>
+  memo('m.tonkatsu', () => {
+    const { map, bump } = friedTextures('#e5a548', '#a8601e', '#f5d494', 43);
+    return std('#ffffff', 0.85, { map, bumpMap: bump, bumpScale: 0.5, vertexColors: true });
+  });
+
+/** 照り焼きのたれ：上の皮ほど濃く照りがある（top は皮の高さ） */
+function teriyakiGlaze(g: THREE.BufferGeometry, top: number): THREE.BufferGeometry {
+  const p = g.attributes.position;
+  const skin = new THREE.Color('#6a2c0c');
+  const side = new THREE.Color('#b06a2e');
+  const c = new THREE.Color();
+  const cols: number[] = [];
+  for (let i = 0; i < p.count; i++) {
+    const k = THREE.MathUtils.smoothstep(p.getY(i), -0.5, top);
+    c.copy(side).lerp(skin, k);
+    cols.push(c.r, c.g, c.b);
+  }
+  g.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3));
+  return g;
+}
+
+const teriyakiMat = () =>
+  memo(
+    'm.teriyaki',
+    () =>
+      new THREE.MeshPhysicalMaterial({
+        color: '#ffffff',
+        vertexColors: true,
+        roughness: 0.25,
+        clearcoat: 1,
+        clearcoatRoughness: 0.12,
+      }),
+  );
+
 export const BENTOYA: FoodDef[] = [
   {
     id: 'nori',
@@ -457,23 +492,30 @@ export const BENTOYA: FoodDef[] = [
     mass: 1.8,
     pitch: 0.85,
     shapes: () => [{ kind: 'box', half: [2.5, 0.7, 1.6] }],
+    variants: [
+      { label: 'カットあり' },
+      {
+        label: 'カットなし',
+        shapes: () => [{ kind: 'box', half: [2.6, 0.5, 1.6] }],
+        build: () => {
+          const g = memo('g.tonkatsu_whole', () =>
+            friedColors(
+              boxUV(bumpify(denseRoundedBox(5.2, 1.0, 3.2, 0.4, 0.15), 0.08, 3.5, 0.05, 44), 0.28),
+              '#fff1d9',
+              '#bf7a3c',
+              [2.6, 1.6],
+            ),
+          );
+          return group(mesh(g, tonkatsuMat()));
+        },
+      },
+    ],
     build: () => {
       const { body, face } = slices('g.tonkatsu', 4, [0.95, 1.4, 3.1], (g) =>
         friedColors(boxUV(g, 0.28), '#fff1d9', '#bf7a3c', [0.6, 1.5]),
       );
       return group(
-        mesh(
-          body,
-          memo('m.tonkatsu', () => {
-            const { map, bump } = friedTextures('#e5a548', '#a8601e', '#f5d494', 43);
-            return std('#ffffff', 0.85, {
-              map,
-              bumpMap: bump,
-              bumpScale: 0.5,
-              vertexColors: true,
-            });
-          }),
-        ),
+        mesh(body, tonkatsuMat()),
         mesh(
           face,
           memo('m.tonkatsu_face', () => std('#efe0cc', 0.6, { side: THREE.DoubleSide })),
@@ -583,37 +625,31 @@ export const BENTOYA: FoodDef[] = [
     mass: 1.5,
     pitch: 0.9,
     shapes: () => [{ kind: 'box', half: [2.4, 0.65, 1.4] }],
+    variants: [
+      { label: 'カットあり' },
+      {
+        label: 'カットなし',
+        shapes: () => [{ kind: 'box', half: [2.3, 0.45, 1.4] }],
+        build: () => {
+          const g = memo('g.teriyaki_whole', () => {
+            const b = denseRoundedBox(4.6, 0.9, 2.8, 0.4, 0.15);
+            // 鶏もも肉らしく、片側を少し細く
+            const p = b.attributes.position;
+            for (let i = 0; i < p.count; i++) {
+              p.setZ(i, p.getZ(i) * (1 - (p.getX(i) + 2.3) * 0.04));
+            }
+            return teriyakiGlaze(bumpify(b, 0.05, 2.2, 0.04, 45), 0.4);
+          });
+          return group(mesh(g, teriyakiMat()));
+        },
+      },
+    ],
     build: () => {
-      const { body, face } = slices('g.teriyaki', 4, [0.9, 1.0, 2.6], (g) => {
-        // 上の皮ほど濃く照りがある
-        const p = g.attributes.position;
-        const top = new THREE.Color('#6a2c0c');
-        const side = new THREE.Color('#b06a2e');
-        const c = new THREE.Color();
-        const cols: number[] = [];
-        for (let i = 0; i < p.count; i++) {
-          const k = THREE.MathUtils.smoothstep(p.getY(i), -0.5, 0.45);
-          c.copy(side).lerp(top, k);
-          cols.push(c.r, c.g, c.b);
-        }
-        g.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3));
-        return g;
-      });
+      const { body, face } = slices('g.teriyaki', 4, [0.9, 1.0, 2.6], (g) =>
+        teriyakiGlaze(g, 0.45),
+      );
       return group(
-        mesh(
-          body,
-          memo(
-            'm.teriyaki',
-            () =>
-              new THREE.MeshPhysicalMaterial({
-                color: '#ffffff',
-                vertexColors: true,
-                roughness: 0.25,
-                clearcoat: 1,
-                clearcoatRoughness: 0.12,
-              }),
-          ),
-        ),
+        mesh(body, teriyakiMat()),
         mesh(
           face,
           memo('m.teriyaki_face', () => std('#e9cfa4', 0.55, { side: THREE.DoubleSide })),

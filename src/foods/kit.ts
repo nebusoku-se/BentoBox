@@ -34,6 +34,20 @@ export interface FoodDef {
   short?: string;
   shapes: () => ShapeSpec[];
   build: () => THREE.Object3D;
+  /** 選べる見た目・大きさ（先頭がふだんの形）。選んでも同じ食材として数える */
+  variants?: FoodVariant[];
+  /** variants のうち、どれを選んだ形か（無ければ先頭） */
+  variant?: number;
+}
+
+/** 食材の別の見た目・大きさ */
+export interface FoodVariant {
+  label: string;
+  /** 大きさの倍率（見た目・当たり判定・重さ・色合いの量も合わせる） */
+  scale?: number;
+  /** 別の形（無ければ元の形） */
+  shapes?: () => ShapeSpec[];
+  build?: () => THREE.Object3D;
 }
 
 // ---------- 小道具 ----------

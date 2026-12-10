@@ -1452,3 +1452,35 @@ button:focus:not(:focus-visible) {
   padding: 8px 13px;
   font-size: 18px;
 }
+
+/* 見た目・大きさの選択（トレイの上に出る） */
+#variants {
+  pointer-events: auto;
+  position: absolute;
+  left: max(12px, calc(50% - 308px));
+  bottom: calc(var(--safe-bottom) + 160px);
+  display: flex;
+  gap: 4px;
+  padding: 4px;
+  background: rgba(255, 250, 242, 0.92);
+  border-radius: 999px;
+  box-shadow: 0 3px 10px rgba(120, 80, 50, 0.18);
+}
+
+#variants.hidden {
+  display: none;
+}
+
+.variant {
+  font-size: 13px;
+  font-weight: 800;
+  color: #7a5530;
+  padding: 7px 13px;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+
+.variant.on {
+  background: var(--shu);
+  color: #fff;
+}

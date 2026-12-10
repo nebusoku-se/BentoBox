@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import './style.css';
 import { Game } from './game';
 import { BOXES } from './boxes';
-import { FOOD_BY_ID as FOOD_BY_ID_MAIN, FOODS, type FoodDef } from './foods';
+import { FOOD_BY_ID as FOOD_BY_ID_MAIN, FOODS, variantOf, type FoodDef } from './foods';
 import { ATLAS_COLS, makeThumbs } from './thumbs';
 import { bookKey, colorShares, COLORS, findCombos, scoreBento, type ScoreResult } from './scoring';
 import { todayLabel, todaysTheme, type Theme } from './themes';
@@ -239,7 +239,7 @@ for (const def of FOODS) {
   b.innerHTML = `<i class="cup"><i class="thumb"></i></i><span>${def.short ?? def.name}</span>`;
   b.addEventListener('click', () => {
     sfx.initAudio();
-    selectFood(game.selected === def ? null : def);
+    selectFood(game.selected?.id === def.id ? null : variantOf(def, chosenVariant(def.id)));
   });
   tray.appendChild(b);
   foodBtns.set(def.id, b);
@@ -349,9 +349,47 @@ $('rice-none').addEventListener('click', () => {
   }
 });
 
+// 見た目・大きさの選択（食材ごとに、前に選んだものを覚えておく）
+const VARIANT_KEY = 'bento.variants';
+const chosen: Record<string, number> = (() => {
+  try {
+    return JSON.parse(localStorage.getItem(VARIANT_KEY) ?? '{}') as Record<string, number>;
+  } catch {
+    return {};
+  }
+})();
+function chosenVariant(id: string): number {
+  return chosen[id] ?? 0;
+}
+function showVariants(def: FoodDef | null): void {
+  const box = $('variants');
+  const list = def?.variants;
+  box.classList.toggle('hidden', !list || list.length < 2);
+  if (!def || !list || list.length < 2) return;
+  box.replaceChildren(
+    ...list.map((v, i) => {
+      const b = document.createElement('button');
+      b.className = 'variant' + ((def.variant ?? 0) === i ? ' on' : '');
+      b.textContent = v.label;
+      b.addEventListener('click', () => {
+        if ((def.variant ?? 0) === i) return;
+        chosen[def.id] = i;
+        try {
+          localStorage.setItem(VARIANT_KEY, JSON.stringify(chosen));
+        } catch {
+          // 保存できなくても、この回は選んだものを使う
+        }
+        selectFood(variantOf(def, i));
+      });
+      return b;
+    }),
+  );
+}
+
 function selectFood(def: FoodDef | null): void {
   game.select(def);
   for (const [id, b] of foodBtns) b.classList.toggle('on', id === def?.id);
+  showVariants(def);
   if (def?.category === 'ソース') {
     sfx.select();
     const sauce = ['worcester', 'ketchup', 'mayo', 'tartar'].includes(def.id);
