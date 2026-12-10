@@ -240,8 +240,22 @@ const WA_MAIN = new Set([
   'chikuwaten',
   'satoimo',
   'ganmo',
+  'karaage',
+  'tonkatsu',
+  'nanban',
+  'yakiniku',
 ]);
-const YO_MAIN = new Set(['hamburg', 'ebi', 'napolitan', 'curry', 'meatball', 'korokke', 'menchi']);
+const YO_MAIN = new Set([
+  'hamburg',
+  'ebi',
+  'napolitan',
+  'curry',
+  'meatball',
+  'korokke',
+  'menchi',
+  'sausage',
+  'tako',
+]);
 const CHU_MAIN = new Set(['shumai', 'gyoza', 'harumaki']);
 
 const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
@@ -262,9 +276,13 @@ export function scoreBento(input: ScoreInput): ScoreResult {
     for (const k of Object.keys(i.def.nutri) as NutriTag[]) nut[k] += i.def.nutri[k] ?? 0;
   const nt = nut.staple + nut.main + nut.veg;
   let nutrition = 0;
-  const friedCount = solids.filter((i) => FRIED_IDS.has(i.def.id)).length;
-  const mainCount = solids.filter((i) => i.def.category === '主菜').length;
-  const heavyFried = friedCount >= 3 && mainCount > 0 && friedCount / mainCount >= 0.7;
+  // 揚げ物ばかり：揚げ物が 3 種類以上か、ごはん以外の半分以上が揚げ物（唐揚げ 3 個の唐揚げ弁当は対象外）
+  const fried = solids.filter((i) => FRIED_IDS.has(i.def.id));
+  const friedCount = fried.length;
+  const friedKinds = new Set(fried.map((i) => i.def.id)).size;
+  const nonRice = solids.filter((i) => !RICE_IDS.includes(i.def.id)).length;
+  const heavyFried =
+    friedKinds >= 3 || (friedCount >= 4 && friedCount / Math.max(1, nonRice) >= 0.5);
   if (nt > 0) {
     const share = { staple: nut.staple / nt, main: nut.main / nt, veg: nut.veg / nt };
     const dist =
@@ -280,6 +298,12 @@ export function scoreBento(input: ScoreInput): ScoreResult {
 
   // ② おいしさ（品数は 5〜8 種がベスト。闇鍋・ソースかけすぎは減点、まとまりは加点）
   const solidKinds = new Set(solids.map((i) => i.def.id)).size;
+  // 詰めすぎの判定は、ごはん・漬物などの添え物を除いたおかずの種類で見る（幕の内は品数が多くて当然）
+  const dishKinds = new Set(
+    solids
+      .filter((i) => !RICE_IDS.includes(i.def.id) && i.def.category !== 'アクセント')
+      .map((i) => i.def.id),
+  ).size;
   const sauceKinds = new Set(sauces.map((i) => i.def.id)).size;
   const combos = findCombos(counts);
   const kindsScore = Math.min(12, solidKinds * 2.4);
@@ -297,8 +321,8 @@ export function scoreBento(input: ScoreInput): ScoreResult {
 
   let taste = kindsScore + comboScore + harmony;
   // 種類を詰め込みすぎると味がごちゃごちゃ
-  const cluttered = solidKinds >= 10;
-  if (cluttered) taste -= Math.min(9, (solidKinds - 9) * 2.2);
+  const cluttered = dishKinds >= 10;
+  if (cluttered) taste -= Math.min(9, (dishKinds - 9) * 2.2);
   // ソース・薬味をかけすぎると味が渋滞
   const sauceOverload = sauceKinds >= 4;
   if (sauceOverload) taste -= Math.min(8, (sauceKinds - 3) * 2.5);
@@ -356,11 +380,11 @@ export function scoreBento(input: ScoreInput): ScoreResult {
   if (r.taste < 23 && edible.length > 0) {
     let t: string;
     if (sauceOverload) t = `かけるものが多すぎて味が渋滞（${sauceKinds}種）`;
-    else if (cluttered) t = `おかずが多すぎてごちゃごちゃ（${solidKinds}種）`;
+    else if (cluttered) t = `おかずが多すぎてごちゃごちゃ（${dishKinds}種）`;
     else if (genres >= 3) t = '和・洋・中が混ざりすぎ。系統をそろえると◎';
     else if (solids.length >= 6 && repeatShare > 0.45) t = '同じ食材ばかりで飽きるかも';
     else if (solidKinds < 5) t = `おかずの種類をもう少し増やそう（今 ${solidKinds} 種）`;
-    else if (combos.length < 3) t = suggestComboHint(counts);
+    else if (combos.length < 3 || genres === 0) t = suggestComboHint(counts);
     else t = '和・洋・中のまとまりを意識するとさらに◎';
     tips.push({ cat: 'おいしさ', text: t });
   }
@@ -394,6 +418,7 @@ export function scoreBento(input: ScoreInput): ScoreResult {
     counts,
     edibleCount: solids.length,
     kinds: solidKinds,
+    dishKinds,
     sauceKinds,
     friedCount,
     genres,
@@ -428,6 +453,7 @@ interface NameCtx {
   counts: Map<string, number>;
   edibleCount: number;
   kinds: number;
+  dishKinds: number;
   sauceKinds: number;
   friedCount: number;
   genres: number;
@@ -498,7 +524,7 @@ function nameBento(c: NameCtx): [string, string] {
         'かけるものが主役。おかずの味が迷子です。',
       ]),
     ];
-  if (c.kinds >= 11 || (c.kinds >= 9 && c.genres >= 3))
+  if (c.dishKinds >= 11 || (c.dishKinds >= 9 && c.genres >= 3))
     return [
       '欲張り闇鍋弁当',
       pick(['あれもこれも詰めすぎ！テーマが迷子です。', '和洋中ぜんぶ入りのカオスなひと箱。']),
@@ -532,6 +558,9 @@ function nameBento(c: NameCtx): [string, string] {
       'タコさん大行進',
       pick(['箱の中がにぎやかな水族館に。', '赤い足がいっぱい。楽しそうなひと箱。']),
     ];
+  // ごはんと梅干しだけ：炭水化物の要塞より先に見る（そうしないと出ない）
+  if (c.combos.includes('日の丸コンボ') && c.kinds <= 2)
+    return ['日の丸弁当', pick(['質実剛健。昭和の香り。', 'シンプル・イズ・ベストの極み。'])];
   if (nt > 0 && c.nut.staple / nt >= 0.7)
     return [
       '炭水化物の要塞',
@@ -547,8 +576,6 @@ function nameBento(c: NameCtx): [string, string] {
       '余白の美弁当',
       pick(['余白の美学…と言い張りたい。', '持ち運ぶと中で大移動が起きそう。']),
     ];
-  if (c.combos.includes('日の丸コンボ') && c.kinds <= 2)
-    return ['日の丸弁当', pick(['質実剛健。昭和の香り。', 'シンプル・イズ・ベストの極み。'])];
   if (c.total >= 85)
     return [
       'お手本のような模範弁当',

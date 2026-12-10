@@ -13,7 +13,7 @@ npm install
 npm run dev
 ```
 
-チェック: `npm run lint` / `npm run format:check` / `npm run build`
+チェック: `npm run lint` / `npm run format:check` / `npm test`（採点のテスト） / `npm run build`
 
 ### 開発用 URL スイッチ（dev サーバーのみ）
 
@@ -41,6 +41,7 @@ npm run dev
 | `src/measure.ts` | 採点のための計測（はみ出し・こぼれ・詰まり具合） |
 | `src/lid.ts` | 完成時のフタの動き |
 | `src/scoring.ts` | 4 項目の採点、コンボ、通り名、講評、図鑑の一覧 |
+| `src/scoring.test.ts` | 採点のテスト（典型的なお弁当の点数、減点のしくみ、すべての通り名が出るか） |
 | `src/card.ts` | シェア用カード（1080×1440） |
 | `src/audio.ts` | 効果音の合成 |
 | `src/main.ts` | 画面遷移と UI のつなぎ込み |
