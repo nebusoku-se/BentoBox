@@ -188,15 +188,18 @@ game.onHold = (holding) => {
   updateHud();
 };
 
-// カテゴリのタブ
-const TABS: { cat: Food['category']; label: string }[] = [
+// トレイのタブ（食べられない道具は、アクセントとは別のタブに）
+type Tab = '主食' | '主菜' | '副菜' | 'アクセント' | '道具' | 'ソース';
+const TABS: { cat: Tab; label: string }[] = [
   { cat: '主食', label: 'ごはん' },
-  { cat: '主菜', label: 'おかず' },
+  { cat: '主菜', label: '主菜' },
   { cat: '副菜', label: '副菜' },
-  { cat: 'アクセント', label: 'その他' },
-  { cat: 'ソース', label: 'ソース' },
+  { cat: 'アクセント', label: '漬物・果物' },
+  { cat: '道具', label: '道具' },
+  { cat: 'ソース', label: 'かける' },
 ];
-let currentTab: Food['category'] = '主食';
+const tabOf = (def: Food): Tab => (def.edible ? def.category : '道具');
+let currentTab: Tab = '主食';
 const tabBtns = TABS.map((t) => {
   const b = document.createElement('button');
   b.className = 'tab';
@@ -208,11 +211,11 @@ const tabBtns = TABS.map((t) => {
   $('tabs').appendChild(b);
   return b;
 });
-function setTab(cat: Food['category']): void {
+function setTab(cat: Tab): void {
   currentTab = cat;
   TABS.forEach((t, i) => tabBtns[i].classList.toggle('on', t.cat === cat));
   for (const [id, b] of foodBtns) {
-    b.classList.toggle('hidden', FOOD_BY_ID_MAIN.get(id)!.category !== cat);
+    b.classList.toggle('hidden', tabOf(FOOD_BY_ID_MAIN.get(id)!) !== cat);
   }
   riceEditBtn.classList.toggle('hidden', cat !== '主食');
   tray.scrollLeft = 0;

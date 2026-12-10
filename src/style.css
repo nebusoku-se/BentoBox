@@ -787,12 +787,13 @@ button:focus:not(:focus-visible) {
 }
 
 .tab {
-  flex: 1;
+  flex: 1 1 auto;
+  white-space: nowrap;
   background: none;
   font-size: 12px;
   font-weight: 800;
   color: var(--sub);
-  padding: 5px 0;
+  padding: 5px 4px;
   border-radius: 999px;
 }
 
