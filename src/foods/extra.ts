@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { strawberryTexture } from '../textures';
-import { memo, std, glossy, mesh, group, bumpify, starShape, puckGeo, type FoodDef } from './kit';
+import { memo, std, mesh, group, bumpify, starShape, puckGeo, type FoodDef } from './kit';
 
 /**
  * うさぎりんご：りんごの輪郭を回したくし切り。
@@ -107,14 +107,38 @@ export const EXTRA: FoodDef[] = [
     shapes: () => [{ kind: 'sphere', r: 0.72 }],
     build: () => {
       const g = memo('g.ume', () => {
-        const s = bumpify(new THREE.SphereGeometry(0.8, 24, 16), 0.045, 5, 0.01, 7);
+        const s = bumpify(new THREE.SphereGeometry(0.8, 32, 24), 0.09, 5.5, 0.02, 7);
         s.scale(1, 0.85, 1);
+        // 梅干しらしい深いしわの谷間を濃い暗赤色に
+        const p = s.attributes.position;
+        const hi = new THREE.Color('#c83430');
+        const lo = new THREE.Color('#7a181a');
+        const col = new THREE.Color();
+        const cols: number[] = [];
+        for (let i = 0; i < p.count; i++) {
+          const r = Math.hypot(p.getX(i), p.getY(i) / 0.85, p.getZ(i));
+          const t = THREE.MathUtils.clamp((r - 0.72) / 0.16, 0, 1);
+          col.copy(lo).lerp(hi, t);
+          cols.push(col.r, col.g, col.b);
+        }
+        s.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3));
         return s;
       });
       return group(
         mesh(
           g,
-          memo('m.ume', () => glossy('#c0362f', 0.55, 0.4)),
+          memo(
+            'm.ume',
+            () =>
+              new THREE.MeshPhysicalMaterial({
+                color: '#ffffff',
+                vertexColors: true,
+                roughness: 0.62,
+                metalness: 0,
+                clearcoat: 0.22,
+                clearcoatRoughness: 0.45,
+              }),
+          ),
         ),
       );
     },
@@ -145,6 +169,18 @@ export const EXTRA: FoodDef[] = [
         s.closePath();
         const e = new THREE.ExtrudeGeometry(s, { depth: 0.08, bevelEnabled: false });
         e.translate(0, 0, -0.04);
+        // 付け根から先端に向かって淡い緑グラデーション
+        const p = e.attributes.position;
+        const base = new THREE.Color('#148c3c');
+        const tip = new THREE.Color('#34c759');
+        const col = new THREE.Color();
+        const cols: number[] = [];
+        for (let i = 0; i < p.count; i++) {
+          const t = THREE.MathUtils.clamp((p.getY(i) + 1.5) / 3.0, 0, 1);
+          col.copy(base).lerp(tip, t);
+          cols.push(col.r, col.g, col.b);
+        }
+        e.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3));
         return e;
       });
       return group(
@@ -154,7 +190,8 @@ export const EXTRA: FoodDef[] = [
             'm.baran',
             () =>
               new THREE.MeshPhysicalMaterial({
-                color: '#1fae4b',
+                color: '#ffffff',
+                vertexColors: true,
                 roughness: 0.22,
                 metalness: 0,
                 clearcoat: 1,
@@ -179,8 +216,34 @@ export const EXTRA: FoodDef[] = [
     pitch: 1.4,
     shapes: () => [{ kind: 'box', half: [1.55, 0.38, 1.05], pos: [0.25, 0.12, 0] }],
     build: () => {
-      const g = memo('g.takuan', () => puckGeo(1.05, 0.32, 0.35, 28));
-      const mat = memo('m.takuan', () => glossy('#f2cf2a', 0.4, 0.4));
+      const g = memo('g.takuan', () => {
+        const pGeo = puckGeo(1.05, 0.32, 0.35, 32);
+        // たくあん特有の皮の濃い黄色〜中心の透き通る淡い黄色グラデーション
+        const p = pGeo.attributes.position;
+        const center = new THREE.Color('#faea78');
+        const skin = new THREE.Color('#dfb010');
+        const col = new THREE.Color();
+        const cols: number[] = [];
+        for (let i = 0; i < p.count; i++) {
+          const r = THREE.MathUtils.clamp(Math.hypot(p.getX(i), p.getZ(i)) / 1.05, 0, 1);
+          col.copy(center).lerp(skin, Math.pow(r, 2.2));
+          cols.push(col.r, col.g, col.b);
+        }
+        pGeo.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3));
+        return pGeo;
+      });
+      const mat = memo(
+        'm.takuan',
+        () =>
+          new THREE.MeshPhysicalMaterial({
+            color: '#ffffff',
+            vertexColors: true,
+            roughness: 0.32,
+            metalness: 0,
+            clearcoat: 0.55,
+            clearcoatRoughness: 0.2,
+          }),
+      );
       const a = mesh(g, mat);
       const b = mesh(g, mat);
       b.position.set(0.55, 0.25, 0);

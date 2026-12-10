@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { salmonTexture } from '../textures';
+import { friedTextures, hamburgTexture, salmonSkinTexture, salmonTexture } from '../textures';
 import {
   memo,
   std,
@@ -10,6 +10,7 @@ import {
   mesh,
   group,
   bumpify,
+  boxUV,
   roundedPolyShape,
   ellipsePts,
   puckGeo,
@@ -62,12 +63,12 @@ export const OKAZU: FoodDef[] = [
     ],
     build: () => {
       const g = memo('g.karaage', () => {
-        const b = bumpify(new THREE.IcosahedronGeometry(1.5, 3), 0.26, 1.5, 0.06, 3);
+        const b = boxUV(bumpify(new THREE.IcosahedronGeometry(1.5, 3), 0.26, 1.5, 0.06, 3), 0.26);
         b.scale(1.15, 0.85, 1);
         // 衣の揚げムラ（凸部や上側をこんがり濃いキツネ色に）
         const p = b.attributes.position;
-        const light = new THREE.Color('#d88b3d');
-        const crisp = new THREE.Color('#974b1a');
+        const light = new THREE.Color('#fff0dc');
+        const crisp = new THREE.Color('#b66a38');
         const col = new THREE.Color();
         const cols: number[] = [];
         for (let i = 0; i < p.count; i++) {
@@ -89,7 +90,15 @@ export const OKAZU: FoodDef[] = [
       return group(
         mesh(
           g,
-          memo('m.karaage', () => std('#ffffff', 0.72, { vertexColors: true })),
+          memo('m.karaage', () => {
+            const { map, bump } = friedTextures('#cf8033', '#8c4115', '#ebd0a0', 19);
+            return std('#ffffff', 0.74, {
+              map,
+              bumpMap: bump,
+              bumpScale: 0.45,
+              vertexColors: true,
+            });
+          }),
         ),
       );
     },
@@ -116,7 +125,7 @@ export const OKAZU: FoodDef[] = [
             new THREE.Vector2(2.2 * Math.pow(Math.cos(t), 0.35) + 0.001, 0.68 * Math.sin(t)),
           );
         }
-        const b = bumpify(new THREE.LatheGeometry(pts, 48), 0.07, 2.5, 0.03, 4);
+        const b = boxUV(bumpify(new THREE.LatheGeometry(pts, 48), 0.07, 2.5, 0.03, 4), 0.25);
         b.scale(1.15, 1, 1);
         return b;
       });
@@ -133,15 +142,41 @@ export const OKAZU: FoodDef[] = [
       });
       const sauce = mesh(
         sg,
-        memo('m.sauce', () => glossy('#4e1c10', 0.2, 1)),
+        memo('m.sauce', () => glossy('#4e1c10', 0.16, 1)),
       );
       sauce.position.y = 0.38;
+      // ソースの上の刻みパセリ
+      const parsleyGeo = memo('g.hamburg_parsley', () => {
+        const parts: THREE.BufferGeometry[] = [];
+        const spots: [number, number, number][] = [
+          [0, 0.93, 0],
+          [0.32, 0.91, 0.18],
+          [-0.28, 0.91, -0.15],
+          [0.14, 0.92, -0.26],
+          [-0.18, 0.91, 0.25],
+        ];
+        for (const [x, y, z] of spots) {
+          const bit = new THREE.IcosahedronGeometry(0.11, 0);
+          bit.scale(1.2, 0.55, 0.9);
+          bit.rotateY(x * 7 + z * 5);
+          bit.translate(x, y, z);
+          parts.push(bit.index ? bit.toNonIndexed() : bit);
+        }
+        return mergeGeometries(parts);
+      });
       return group(
         mesh(
           g,
-          memo('m.hamburg', () => std('#7b4527', 0.7)),
+          memo('m.hamburg', () => {
+            const t = hamburgTexture();
+            return std('#ffffff', 0.66, { map: t, bumpMap: t, bumpScale: 0.25 });
+          }),
         ),
         sauce,
+        mesh(
+          parsleyGeo,
+          memo('m.parsley', () => std('#3d8b2f', 0.55)),
+        ),
       );
     },
   },
@@ -158,17 +193,27 @@ export const OKAZU: FoodDef[] = [
     shapes: () => [{ kind: 'box', half: [3.3, 0.85, 0.95], pos: [0, 0, -0.3] }],
     build: () => {
       const body = mesh(
-        ebiGeo(),
-        memo('m.koromo', () => std('#e3a24a', 0.78)),
+        memo('g.ebi_uv', () => boxUV(ebiGeo(), 0.28)),
+        memo('m.koromo', () => {
+          const { map, bump } = friedTextures('#e4a64a', '#b86d22', '#f5d28e', 27);
+          return std('#ffffff', 0.8, { map, bumpMap: bump, bumpScale: 0.55 });
+        }),
       );
       const tailGeo = memo('g.tail', () => {
         const s = new THREE.SphereGeometry(0.5, 16, 10);
-        s.scale(1.4, 0.25, 0.7);
-        s.translate(0.6, 0, 0);
+        s.scale(1.45, 0.24, 0.72);
+        s.translate(0.62, 0, 0);
         return s;
       });
-      const tailMat = memo('m.tail', () => glossy('#ea5a34', 0.35, 0.5));
-      const g = group(body);
+      const collarGeo = memo('g.ebi_collar', () => {
+        const c = new THREE.CylinderGeometry(0.38, 0.46, 0.38, 16);
+        c.rotateZ(-Math.PI / 2 + 0.35);
+        return c;
+      });
+      const tailMat = memo('m.tail', () => glossy('#ea522e', 0.3, 0.65));
+      const collar = mesh(collarGeo, tailMat);
+      collar.position.set(2.72, 0.08, -0.52);
+      const g = group(body, collar);
       for (const side of [-1, 1]) {
         const t = mesh(tailGeo, tailMat);
         t.position.set(2.85, 0.1, -0.56);
@@ -214,12 +259,19 @@ export const OKAZU: FoodDef[] = [
       const mat = memo('m.salmon', () => {
         const t = salmonTexture();
         t.repeat.set(0.18, 0.18);
-        return std('#ffffff', 0.55, { map: t });
+        return new THREE.MeshPhysicalMaterial({
+          color: '#ffffff',
+          map: t,
+          roughness: 0.42,
+          metalness: 0,
+          clearcoat: 0.28,
+          clearcoatRoughness: 0.35,
+        });
       });
       const skinGeo = memo('g.skin', () => new RoundedBoxGeometry(5.4, 1.2, 0.2, 2, 0.08));
       const skin = mesh(
         skinGeo,
-        memo('m.skin', () => std('#77706c', 0.45, { metalness: 0.15 })),
+        memo('m.skin', () => std('#ffffff', 0.38, { map: salmonSkinTexture(), metalness: 0.28 })),
       );
       skin.position.set(-0.1, 0, -1.38);
       return group(mesh(g, mat), skin);
@@ -241,10 +293,38 @@ export const OKAZU: FoodDef[] = [
       const g = memo('g.meatball', () =>
         bumpify(new THREE.SphereGeometry(1.15, 24, 16), 0.06, 3, 0.02, 6),
       );
+      // 表面に白ごまを散らす
+      const sesameGeo = memo('g.meatball_sesame', () => {
+        const parts: THREE.BufferGeometry[] = [];
+        const dirs: [number, number, number][] = [
+          [0.15, 0.96, 0.22],
+          [-0.35, 0.88, 0.32],
+          [0.42, 0.85, -0.3],
+          [-0.25, 0.9, -0.35],
+          [0.05, 0.98, -0.1],
+          [-0.55, 0.72, 0.05],
+        ];
+        const q = new THREE.Quaternion();
+        const up = new THREE.Vector3(0, 1, 0);
+        for (const [dx, dy, dz] of dirs) {
+          const n = new THREE.Vector3(dx, dy, dz).normalize();
+          const s = new THREE.SphereGeometry(0.08, 6, 4);
+          s.scale(1.6, 0.45, 0.9);
+          q.setFromUnitVectors(up, n);
+          s.applyQuaternion(q);
+          s.translate(n.x * 1.13, n.y * 1.13, n.z * 1.13);
+          parts.push(s.index ? s.toNonIndexed() : s);
+        }
+        return mergeGeometries(parts);
+      });
       return group(
         mesh(
           g,
-          memo('m.meatball', () => glossy('#6b3420', 0.35, 0.9)),
+          memo('m.meatball', () => glossy('#68301b', 0.28, 0.95)),
+        ),
+        mesh(
+          sesameGeo,
+          memo('m.meatball_sesame', () => std('#f5ecd2', 0.5)),
         ),
       );
     },
@@ -282,21 +362,54 @@ export const OKAZU: FoodDef[] = [
             parts.push(p);
           }
         }
-        return mergeGeometries(parts.map((p) => (p.index ? p.toNonIndexed() : p)));
+        const merged = mergeGeometries(parts.map((p) => (p.index ? p.toNonIndexed() : p)));
+        // 足の内側（下側）を少し明るいウインナー断面色に塗り分ける
+        const pos = merged.attributes.position;
+        const norm = merged.attributes.normal;
+        const skin = new THREE.Color('#e8553e');
+        const cut = new THREE.Color('#f4a595');
+        const c = new THREE.Color();
+        const cols: number[] = [];
+        for (let i = 0; i < pos.count; i++) {
+          const y = pos.getY(i);
+          const ny = norm.getY(i);
+          const isCut =
+            y < -0.1 && ny < -0.25 ? THREE.MathUtils.clamp((-ny - 0.25) * 1.4, 0, 1) : 0;
+          c.copy(skin).lerp(cut, isCut * 0.75);
+          cols.push(c.r, c.g, c.b);
+        }
+        merged.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3));
+        return merged;
       });
       const eyeGeo = memo('g.eye', () => new THREE.SphereGeometry(0.1, 10, 8));
       const eyeMat = memo('m.eye', () => std('#2a1a16', 0.3));
+      const glintGeo = memo('g.glint', () => new THREE.SphereGeometry(0.036, 8, 6));
+      const glintMat = memo('m.glint', () => new THREE.MeshBasicMaterial({ color: '#ffffff' }));
       const mouthGeo = memo('g.mouth', () => new THREE.TorusGeometry(0.12, 0.055, 8, 16));
       const grp = group(
         mesh(
           g,
-          memo('m.tako', () => glossy('#e8553e', 0.4, 0.6)),
+          memo(
+            'm.tako',
+            () =>
+              new THREE.MeshPhysicalMaterial({
+                color: '#ffffff',
+                vertexColors: true,
+                roughness: 0.36,
+                metalness: 0,
+                clearcoat: 0.65,
+                clearcoatRoughness: 0.15,
+              }),
+          ),
         ),
       );
       for (const s of [-1, 1]) {
         const e = new THREE.Mesh(eyeGeo, eyeMat);
         e.position.set(s * 0.28, 1.05, 0.69);
         grp.add(e);
+        const gl = new THREE.Mesh(glintGeo, glintMat);
+        gl.position.set(s * 0.28 + 0.035, 1.085, 0.775);
+        grp.add(gl);
       }
       const m = new THREE.Mesh(
         mouthGeo,
@@ -320,12 +433,12 @@ export const OKAZU: FoodDef[] = [
     shapes: () => [{ kind: 'prism', pts: ellipsePts(2.55, 1.95, 12), depth: 1.7, rot: RX }],
     build: () => {
       const g = memo('g.korokke', () => {
-        const b = bumpify(puckGeo(2.0, 1.7, 0.4), 0.1, 3.2, 0.07, 8);
+        const b = boxUV(bumpify(puckGeo(2.0, 1.7, 0.4), 0.1, 3.2, 0.07, 8), 0.25);
         b.scale(1.3, 1, 1);
         // パン粉のこんがりグラデーションと揚げムラ
         const p = b.attributes.position;
-        const golden = new THREE.Color('#e2a54b');
-        const crisp = new THREE.Color('#b66a24');
+        const golden = new THREE.Color('#fff1d6');
+        const crisp = new THREE.Color('#c68345');
         const col = new THREE.Color();
         const cols: number[] = [];
         for (let i = 0; i < p.count; i++) {
@@ -334,7 +447,7 @@ export const OKAZU: FoodDef[] = [
           const z = p.getZ(i);
           const edge = THREE.MathUtils.clamp(Math.hypot(x / 2.6, z / 2.0), 0, 1);
           const grain = 0.5 + 0.5 * Math.sin(x * 5.1 - z * 4.3) * Math.cos(y * 6.2 + x * 3.1);
-          col.copy(golden).lerp(crisp, THREE.MathUtils.clamp(edge * 0.45 + grain * 0.35, 0, 1));
+          col.copy(golden).lerp(crisp, THREE.MathUtils.clamp(edge * 0.45 + grain * 0.3, 0, 1));
           cols.push(col.r, col.g, col.b);
         }
         b.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3));
@@ -343,7 +456,15 @@ export const OKAZU: FoodDef[] = [
       return group(
         mesh(
           g,
-          memo('m.korokke', () => std('#ffffff', 0.8, { vertexColors: true })),
+          memo('m.korokke', () => {
+            const { map, bump } = friedTextures('#dfa148', '#a85f1f', '#f4cf86', 33);
+            return std('#ffffff', 0.82, {
+              map,
+              bumpMap: bump,
+              bumpScale: 0.5,
+              vertexColors: true,
+            });
+          }),
         ),
       );
     },
@@ -414,10 +535,10 @@ export const OKAZU: FoodDef[] = [
               new THREE.MeshPhysicalMaterial({
                 color: '#ffffff',
                 vertexColors: true,
-                roughness: 0.55,
+                roughness: 0.42,
                 metalness: 0,
-                clearcoat: 0.15,
-                clearcoatRoughness: 0.5,
+                clearcoat: 0.35,
+                clearcoatRoughness: 0.35,
               }),
           ),
         ),
@@ -454,27 +575,58 @@ export const OKAZU: FoodDef[] = [
         const bottom = new THREE.CircleGeometry(1.0, 32);
         bottom.rotateX(Math.PI / 2);
         bottom.translate(0, -0.65, 0);
-        return mergeGeometries([c.toNonIndexed(), bottom.toNonIndexed()]);
+        const merged = mergeGeometries([c.toNonIndexed(), bottom.toNonIndexed()]);
+        const pos = merged.attributes.position;
+        const hi = new THREE.Color('#fbf2d6');
+        const lo = new THREE.Color('#e2cea0');
+        const col = new THREE.Color();
+        const cols: number[] = [];
+        for (let i = 0; i < pos.count; i++) {
+          const x = pos.getX(i);
+          const z = pos.getZ(i);
+          const pleat = 0.5 + 0.5 * Math.cos(Math.atan2(z, x) * 14);
+          col.copy(lo).lerp(hi, 0.35 + pleat * 0.65);
+          cols.push(col.r, col.g, col.b);
+        }
+        merged.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3));
+        return merged;
       });
       const meat = memo('g.shumai_meat', () => {
         const b = bumpify(puckGeo(1.0, 0.55, 0.5, 40), 0.05, 4, 0.02, 3);
         b.translate(0, 0.5, 0);
+        const pos = b.attributes.position;
+        const base = new THREE.Color('#cc9268');
+        const dark = new THREE.Color('#9e6642');
+        const fat = new THREE.Color('#e9ceb3');
+        const col = new THREE.Color();
+        const cols: number[] = [];
+        for (let i = 0; i < pos.count; i++) {
+          const x = pos.getX(i);
+          const y = pos.getY(i);
+          const z = pos.getZ(i);
+          const m = 0.5 + 0.5 * Math.sin(x * 11 + z * 9) * Math.cos(y * 13 - x * 7);
+          col.copy(base).lerp(m > 0.78 ? fat : dark, m > 0.78 ? 0.55 : (1 - m) * 0.45);
+          cols.push(col.r, col.g, col.b);
+        }
+        b.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3));
         return b;
       });
       const pea = memo('g.pea', () => new THREE.SphereGeometry(0.24, 16, 10));
       const peaMesh = mesh(
         pea,
-        memo('m.pea', () => glossy('#5cb83a', 0.4, 0.5)),
+        memo('m.pea', () => glossy('#5cb83a', 0.35, 0.6)),
       );
       peaMesh.position.y = 0.85;
       return group(
         mesh(
           wrap,
-          memo('m.shumai', () => std('#f3e4b4', 0.55, { side: THREE.DoubleSide })),
+          memo('m.shumai', () =>
+            std('#ffffff', 0.52, { vertexColors: true, side: THREE.DoubleSide }),
+          ),
         ),
         mesh(
           meat,
-          memo('m.shumai_meat', () => std('#c48a5e', 0.6)),
+          memo('m.shumai_meat', () => std('#ffffff', 0.62, { vertexColors: true })),
         ),
         peaMesh,
       );
@@ -513,16 +665,27 @@ export const OKAZU: FoodDef[] = [
         const y = new THREE.SphereGeometry(0.62, 24, 12, 0, Math.PI * 2, 0, Math.PI / 2);
         y.scale(1, 0.5, 1);
         y.translate(0, 0.45, 0);
+        const pos = y.attributes.position;
+        const center = new THREE.Color('#f29c14');
+        const rim = new THREE.Color('#fcd03e');
+        const col = new THREE.Color();
+        const cols: number[] = [];
+        for (let i = 0; i < pos.count; i++) {
+          const r = THREE.MathUtils.clamp(Math.hypot(pos.getX(i), pos.getZ(i)) / 0.62, 0, 1);
+          col.copy(center).lerp(rim, Math.pow(r, 1.3));
+          cols.push(col.r, col.g, col.b);
+        }
+        y.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3));
         return y;
       });
       return group(
         mesh(
           white,
-          memo('m.egg_white', () => glossy('#fbfaf4', 0.35, 0.4)),
+          memo('m.egg_white', () => glossy('#fbfaf4', 0.3, 0.45)),
         ),
         mesh(
           yolk,
-          memo('m.egg_yolk', () => std('#f6b81b', 0.5)),
+          memo('m.egg_yolk', () => std('#ffffff', 0.68, { vertexColors: true })),
         ),
       );
     },

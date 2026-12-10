@@ -1,6 +1,7 @@
 // 食材づくりの共通の道具と型
 import * as THREE from 'three';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
+import { noriTexture, riceTexture } from '../textures';
 
 // 単位はおおよそ cm。原点は物理ボディの中心と一致させる。
 
@@ -186,7 +187,69 @@ export function starShape(n: number, ro: number, ri: number): THREE.Shape {
   return s;
 }
 
-export const riceMat = () => memo('m.rice', () => std('#ffffff', 0.6, { vertexColors: true }));
+/** 凸凹させたジオメトリに継ぎ目の目立たない3軸投影 UV を張る */
+export function boxUV(src: THREE.BufferGeometry, scale = 0.25): THREE.BufferGeometry {
+  const g = src.index ? src.toNonIndexed() : src;
+  const p = g.attributes.position;
+  const uvs = new Float32Array(p.count * 2);
+  const a = new THREE.Vector3();
+  const b = new THREE.Vector3();
+  const c = new THREE.Vector3();
+  const ab = new THREE.Vector3();
+  const ac = new THREE.Vector3();
+  const fn = new THREE.Vector3();
+  for (let i = 0; i < p.count; i += 3) {
+    a.fromBufferAttribute(p, i);
+    b.fromBufferAttribute(p, i + 1);
+    c.fromBufferAttribute(p, i + 2);
+    ab.subVectors(b, a);
+    ac.subVectors(c, a);
+    fn.crossVectors(ab, ac);
+    const ax = Math.abs(fn.x);
+    const ay = Math.abs(fn.y);
+    const az = Math.abs(fn.z);
+    for (let k = 0; k < 3; k++) {
+      const idx = i + k;
+      const x = p.getX(idx);
+      const y = p.getY(idx);
+      const z = p.getZ(idx);
+      if (ay >= ax && ay >= az) {
+        uvs[idx * 2] = x * scale + 0.5;
+        uvs[idx * 2 + 1] = z * scale + 0.5;
+      } else if (ax >= az) {
+        uvs[idx * 2] = z * scale + 0.5;
+        uvs[idx * 2 + 1] = y * scale + 0.5;
+      } else {
+        uvs[idx * 2] = x * scale + 0.5;
+        uvs[idx * 2 + 1] = y * scale + 0.5;
+      }
+    }
+  }
+  g.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
+  return g;
+}
+
+export const riceMat = () =>
+  memo('m.rice', () => {
+    const t = riceTexture();
+    t.repeat.set(1.2, 1.2);
+    return std('#ffffff', 0.5, {
+      map: t,
+      bumpMap: t,
+      bumpScale: 0.9,
+      vertexColors: true,
+    });
+  });
+
+export const noriMat = (doubleSide = false) =>
+  memo(doubleSide ? 'm.nori2' : 'm.nori', () => {
+    const map = noriTexture();
+    map.repeat.set(1.5, 1.5);
+    return std('#ffffff', 0.5, {
+      map,
+      side: doubleSide ? THREE.DoubleSide : THREE.FrontSide,
+    });
+  });
 
 /** 上面にも頂点が並ぶ角丸の円柱（でこぼこさせても上がのっぺりしない） */
 export function puckGeo(r: number, h: number, e = 0.25, seg = 52): THREE.BufferGeometry {
@@ -203,12 +266,13 @@ export function puckGeo(r: number, h: number, e = 0.25, seg = 52): THREE.BufferG
   return g;
 }
 
-/** 白米に米粒っぽい淡い陰影を付ける */
-export function shadeRice(g: THREE.BufferGeometry): THREE.BufferGeometry {
+/** 白米に米粒っぽい淡い陰影と UV を付ける */
+export function shadeRice(src: THREE.BufferGeometry): THREE.BufferGeometry {
+  const g = boxUV(src, 0.28);
   const p = g.attributes.position;
   const n = g.attributes.normal;
-  const hi = new THREE.Color('#fffdf8');
-  const lo = new THREE.Color('#ece4d3');
+  const hi = new THREE.Color('#ffffff');
+  const lo = new THREE.Color('#efe7d8');
   const c = new THREE.Color();
   const cols: number[] = [];
   for (let i = 0; i < p.count; i++) {
@@ -217,7 +281,7 @@ export function shadeRice(g: THREE.BufferGeometry): THREE.BufferGeometry {
     const z = p.getZ(i);
     const grain = 0.5 + 0.5 * Math.sin(x * 7.2 + y * 5.8) * Math.cos(z * 7.5 - x * 4.1);
     const up = Math.max(0, n.getY(i)) * 0.25;
-    c.copy(lo).lerp(hi, THREE.MathUtils.clamp(0.45 + grain * 0.4 + up, 0, 1));
+    c.copy(lo).lerp(hi, THREE.MathUtils.clamp(0.45 + grain * 0.35 + up, 0, 1));
     cols.push(c.r, c.g, c.b);
   }
   g.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3));

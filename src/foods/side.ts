@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { spiralTexture } from '../textures';
+import { spiralTexture, tamagoSkinTexture } from '../textures';
 import { memo, std, glossy, mesh, group, bumpify, starShape, type FoodDef } from './kit';
 
 function lettuceGeo(): THREE.BufferGeometry {
@@ -67,8 +67,8 @@ export const SIDE: FoodDef[] = [
       const g = memo('g.tamago', () => new RoundedBoxGeometry(2.6, 2.5, 3.4, 4, 0.55));
       const mats = memo('m.tamago', () => {
         const side = std('#ffffff', 0.45, { map: spiralTexture() });
-        const plain = std('#f9d659', 0.45);
-        return [plain, plain, plain, plain, side, side];
+        const skin = std('#ffffff', 0.48, { map: tamagoSkinTexture() });
+        return [skin, skin, skin, skin, side, side];
       });
       return group(mesh(g, mats));
     },
@@ -99,7 +99,29 @@ export const SIDE: FoodDef[] = [
           f.translate(Math.cos(a) * 0.72, 0.3, Math.sin(a) * 0.72);
           parts.push(f);
         }
-        return mergeGeometries(parts);
+        const merged = mergeGeometries(parts);
+        // つぼみの粒感・奥まった谷間の深み（濃い深緑〜明るい黄緑）
+        const pos = merged.attributes.position;
+        const norm = merged.attributes.normal;
+        const deep = new THREE.Color('#1d5e26');
+        const mid = new THREE.Color('#2f8c39');
+        const tip = new THREE.Color('#5fb248');
+        const col = new THREE.Color();
+        const cols: number[] = [];
+        for (let i = 0; i < pos.count; i++) {
+          const x = pos.getX(i);
+          const y = pos.getY(i);
+          const z = pos.getZ(i);
+          const bud = 0.5 + 0.5 * Math.sin(x * 16 + z * 13) * Math.cos(y * 17 - x * 11);
+          const up = Math.max(0, norm.getY(i));
+          col
+            .copy(deep)
+            .lerp(mid, THREE.MathUtils.clamp(0.35 + up * 0.5 + bud * 0.25, 0, 1))
+            .lerp(tip, THREE.MathUtils.clamp(up * bud * 0.45, 0, 1));
+          cols.push(col.r, col.g, col.b);
+        }
+        merged.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3));
+        return merged;
       });
       const stemGeo = memo('g.stem', () => {
         const s = new THREE.CylinderGeometry(0.32, 0.45, 1.3, 14);
@@ -109,7 +131,7 @@ export const SIDE: FoodDef[] = [
       return group(
         mesh(
           g,
-          memo('m.floret', () => std('#2f8a3a', 0.7)),
+          memo('m.floret', () => std('#ffffff', 0.72, { vertexColors: true })),
         ),
         mesh(
           stemGeo,
@@ -134,26 +156,55 @@ export const SIDE: FoodDef[] = [
       const g = memo('g.tomato', () => {
         const s = new THREE.SphereGeometry(1.15, 32, 24);
         s.scale(1, 0.88, 1);
+        const pos = s.attributes.position;
+        const body = new THREE.Color('#e22d24');
+        const crown = new THREE.Color('#f45836');
+        const col = new THREE.Color();
+        const cols: number[] = [];
+        for (let i = 0; i < pos.count; i++) {
+          const t = THREE.MathUtils.smoothstep(pos.getY(i), 0.55, 1.0);
+          col.copy(body).lerp(crown, t * 0.65);
+          cols.push(col.r, col.g, col.b);
+        }
+        s.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3));
         return s;
       });
       const calyxGeo = memo('g.calyx', () => {
-        const s = new THREE.ExtrudeGeometry(starShape(5, 0.62, 0.16), {
-          depth: 0.06,
+        const s = new THREE.ExtrudeGeometry(starShape(5, 0.66, 0.16), {
+          depth: 0.05,
           bevelEnabled: false,
         });
         s.rotateX(-Math.PI / 2);
+        // 葉先を実の丸みに沿って少し垂らす
+        const p = s.attributes.position;
+        for (let i = 0; i < p.count; i++) {
+          const r = Math.hypot(p.getX(i), p.getZ(i));
+          p.setY(i, p.getY(i) - r * r * 0.28);
+        }
+        s.computeVertexNormals();
         return s;
       });
       const stemGeo = memo('g.tstem', () => new THREE.CylinderGeometry(0.06, 0.08, 0.32, 8));
       const green = memo('m.calyx', () => std('#2e8b3e', 0.45));
       const calyx = mesh(calyxGeo, green);
-      calyx.position.y = 0.96;
+      calyx.position.y = 0.99;
       const stem = mesh(stemGeo, green);
       stem.position.y = 1.15;
       return group(
         mesh(
           g,
-          memo('m.tomato', () => glossy('#e3342b', 0.25, 1)),
+          memo(
+            'm.tomato',
+            () =>
+              new THREE.MeshPhysicalMaterial({
+                color: '#ffffff',
+                vertexColors: true,
+                roughness: 0.22,
+                metalness: 0,
+                clearcoat: 1,
+                clearcoatRoughness: 0.12,
+              }),
+          ),
         ),
         calyx,
         stem,
@@ -312,14 +363,28 @@ export const SIDE: FoodDef[] = [
         const p = b.attributes.position;
         for (let i = 0; i < p.count; i++) p.setY(i, Math.max(p.getY(i), -0.55));
         b.computeVertexNormals();
+        // マヨとじゃがいもの淡い粒感ムラ
+        const cream = new THREE.Color('#f7edd0');
+        const potato = new THREE.Color('#ead89e');
+        const col = new THREE.Color();
+        const cols: number[] = [];
+        for (let i = 0; i < p.count; i++) {
+          const x = p.getX(i);
+          const y = p.getY(i);
+          const z = p.getZ(i);
+          const m = 0.5 + 0.5 * Math.sin(x * 7.5 + z * 6.3) * Math.cos(y * 8.1);
+          col.copy(cream).lerp(potato, m * 0.45);
+          cols.push(col.r, col.g, col.b);
+        }
+        b.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3));
         return b;
       });
       const bits = (seed: number) =>
         memo(`g.potebits${seed}`, () => {
           const parts: THREE.BufferGeometry[] = [];
-          for (let i = 0; i < 5; i++) {
-            const a = seed * 1.3 + i * 1.26;
-            const rr = 0.35 + ((i * 37 + seed * 11) % 7) * 0.12;
+          for (let i = 0; i < 6; i++) {
+            const a = seed * 1.3 + i * 1.05;
+            const rr = 0.32 + ((i * 37 + seed * 11) % 7) * 0.13;
             const y = 0.95 * Math.sqrt(Math.max(0, 1 - (rr / 1.6) ** 2)) - 0.05;
             const box = new RoundedBoxGeometry(0.28, 0.28, 0.28, 1, 0.05);
             box.rotateY(a);
@@ -328,10 +393,22 @@ export const SIDE: FoodDef[] = [
           }
           return mergeGeometries(parts);
         });
+      const pepper = memo('g.pote_pepper', () => {
+        const parts: THREE.BufferGeometry[] = [];
+        for (let i = 0; i < 10; i++) {
+          const a = i * 2.1 + 0.4;
+          const rr = 0.2 + ((i * 23) % 9) * 0.11;
+          const y = 0.98 * Math.sqrt(Math.max(0, 1 - (rr / 1.6) ** 2));
+          const s = new THREE.IcosahedronGeometry(0.055, 0);
+          s.translate(Math.cos(a) * rr, y, Math.sin(a) * rr);
+          parts.push(s.index ? s.toNonIndexed() : s);
+        }
+        return mergeGeometries(parts);
+      });
       return group(
         mesh(
           g,
-          memo('m.potesara', () => std('#f4e7b8', 0.7)),
+          memo('m.potesara', () => std('#ffffff', 0.68, { vertexColors: true })),
         ),
         mesh(
           bits(1),
@@ -340,6 +417,10 @@ export const SIDE: FoodDef[] = [
         mesh(
           bits(2),
           memo('m.cucumber', () => std('#7cbf4a', 0.5)),
+        ),
+        mesh(
+          pepper,
+          memo('m.pote_pepper', () => std('#2c2520', 0.6)),
         ),
       );
     },
@@ -378,14 +459,31 @@ export const SIDE: FoodDef[] = [
         }
         return mergeGeometries(parts);
       });
+      const sesame = memo('g.hourenso_sesame', () => {
+        const parts: THREE.BufferGeometry[] = [];
+        for (let i = 0; i < 12; i++) {
+          const a = i * 2.3;
+          const r = 0.2 + ((i * 19) % 7) * 0.12;
+          const s = new THREE.SphereGeometry(0.065, 6, 4);
+          s.scale(1.6, 0.5, 0.9);
+          s.rotateY(a);
+          s.translate(Math.cos(a) * r, 0.28 + (i % 3) * 0.05, Math.sin(a) * r);
+          parts.push(s.index ? s.toNonIndexed() : s);
+        }
+        return mergeGeometries(parts);
+      });
       return group(
         mesh(
           leaves,
-          memo('m.hourenso', () => std('#2f6e2b', 0.45)),
+          memo('m.hourenso', () => glossy('#296626', 0.42, 0.35)),
         ),
         mesh(
           stems,
           memo('m.hourenso_stem', () => std('#9ccc65', 0.5)),
+        ),
+        mesh(
+          sesame,
+          memo('m.hourenso_sesame', () => std('#f4e8c8', 0.5)),
         ),
       );
     },
@@ -419,6 +517,19 @@ export const SIDE: FoodDef[] = [
         });
         e.rotateX(-Math.PI / 2);
         e.center();
+        // ねじり梅風の飾り切り濃淡
+        const pos = e.attributes.position;
+        const bright = new THREE.Color('#f57e2a');
+        const shade = new THREE.Color('#d25816');
+        const col = new THREE.Color();
+        const cols: number[] = [];
+        for (let i = 0; i < pos.count; i++) {
+          const a = Math.atan2(pos.getZ(i), pos.getX(i));
+          const groove = Math.pow(0.5 - 0.5 * Math.cos(a * 5), 2);
+          col.copy(bright).lerp(shade, groove * 0.55);
+          cols.push(col.r, col.g, col.b);
+        }
+        e.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3));
         return e;
       });
       const core = memo('g.ninjin_core', () => {
@@ -430,11 +541,22 @@ export const SIDE: FoodDef[] = [
       return group(
         mesh(
           g,
-          memo('m.ninjin', () => glossy('#f07526', 0.45, 0.4)),
+          memo(
+            'm.ninjin',
+            () =>
+              new THREE.MeshPhysicalMaterial({
+                color: '#ffffff',
+                vertexColors: true,
+                roughness: 0.42,
+                metalness: 0,
+                clearcoat: 0.45,
+                clearcoatRoughness: 0.2,
+              }),
+          ),
         ),
         mesh(
           core,
-          memo('m.ninjin_core', () => std('#f8a25a', 0.5)),
+          memo('m.ninjin_core', () => std('#f8a85c', 0.5)),
         ),
       );
     },
@@ -452,9 +574,26 @@ export const SIDE: FoodDef[] = [
     shapes: () => [{ kind: 'box', half: [1.25, 0.35, 0.42] }],
     build: () => {
       const pod = memo('g.edamame', () => {
-        const c = new THREE.CapsuleGeometry(0.42, 1.6, 6, 14);
+        const c = new THREE.CapsuleGeometry(0.42, 1.6, 8, 16);
         c.rotateZ(Math.PI / 2);
         c.scale(1, 0.65, 0.85);
+        // さやの両端を少し細くし、くびれに陰影
+        const p = c.attributes.position;
+        const podHi = new THREE.Color('#9cd155');
+        const podLo = new THREE.Color('#699c30');
+        const col = new THREE.Color();
+        const cols: number[] = [];
+        for (let i = 0; i < p.count; i++) {
+          const x = p.getX(i);
+          const taper = 1 - 0.22 * Math.pow(Math.min(1, Math.abs(x) / 1.2), 2);
+          p.setY(i, p.getY(i) * taper);
+          p.setZ(i, p.getZ(i) * taper);
+          const dip = 0.5 + 0.5 * Math.cos(x * 5.0);
+          col.copy(podLo).lerp(podHi, 0.35 + dip * 0.65);
+          cols.push(col.r, col.g, col.b);
+        }
+        c.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3));
+        c.computeVertexNormals();
         return c;
       });
       const beans = memo('g.edamame_beans', () => {
@@ -467,8 +606,16 @@ export const SIDE: FoodDef[] = [
         }
         return mergeGeometries(parts);
       });
-      const mat = memo('m.edamame', () => std('#86c240', 0.5));
-      return group(mesh(pod, mat), mesh(beans, mat));
+      return group(
+        mesh(
+          pod,
+          memo('m.edamame_pod', () => std('#ffffff', 0.68, { vertexColors: true })),
+        ),
+        mesh(
+          beans,
+          memo('m.edamame_bean', () => glossy('#68b42e', 0.42, 0.3)),
+        ),
+      );
     },
   },
 ];

@@ -3,12 +3,12 @@ import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import {
   memo,
-  std,
   mesh,
   group,
   bumpify,
   roundedPolyShape,
   riceMat,
+  noriMat,
   riceify,
   shadeRice,
   RZ,
@@ -94,13 +94,7 @@ export const STAPLE: FoodDef[] = [
         c.rotateZ(Math.PI / 2);
         return c;
       });
-      return group(
-        mesh(g, riceMat()),
-        mesh(
-          band,
-          memo('m.nori2', () => std('#1f2a22', 0.6, { side: THREE.DoubleSide })),
-        ),
-      );
+      return group(mesh(g, riceMat()), mesh(band, noriMat(true)));
     },
   },
   {
@@ -127,10 +121,7 @@ export const STAPLE: FoodDef[] = [
       const { geo, bottom } = oniGeo();
       const rice = mesh(geo, riceMat());
       const noriGeo = memo('g.nori', () => new RoundedBoxGeometry(2.6, 1.9, 2.72, 2, 0.08));
-      const nori = mesh(
-        noriGeo,
-        memo('m.nori', () => std('#1f2a22', 0.55)),
-      );
+      const nori = mesh(noriGeo, noriMat(false));
       nori.position.y = bottom + 0.9;
       return group(rice, nori);
     },

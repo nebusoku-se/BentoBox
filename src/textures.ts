@@ -203,6 +203,182 @@ export function strawberryTexture(): THREE.CanvasTexture {
   });
 }
 
+/** 焼き海苔の繊維テクスチャ */
+export function noriTexture(): THREE.CanvasTexture {
+  return canvasTex(256, 256, (ctx) => {
+    const r = rng(77);
+    ctx.fillStyle = '#18241b';
+    ctx.fillRect(0, 0, 256, 256);
+    for (let i = 0; i < 650; i++) {
+      const x = r() * 256;
+      const y = r() * 256;
+      const len = 6 + r() * 18;
+      const a = r() * Math.PI;
+      ctx.strokeStyle =
+        r() > 0.45
+          ? `rgba(42, 68, 44, ${0.18 + r() * 0.25})`
+          : `rgba(10, 16, 12, ${0.25 + r() * 0.3})`;
+      ctx.lineWidth = 0.8 + r() * 1.4;
+      ctx.beginPath();
+      ctx.moveTo(x, y);
+      ctx.lineTo(x + Math.cos(a) * len, y + Math.sin(a) * len);
+      ctx.stroke();
+    }
+  });
+}
+
+/** サクサク揚げ衣・パン粉テクスチャ（唐揚げ・エビフライ・コロッケ用） */
+export function friedTextures(
+  baseColor: string,
+  crispColor: string,
+  lightColor: string,
+  seed = 19,
+): { map: THREE.CanvasTexture; bump: THREE.CanvasTexture } {
+  const flakes: { x: number; y: number; a: number; w: number; h: number; t: number }[] = [];
+  const r = rng(seed);
+  for (let i = 0; i < 520; i++) {
+    flakes.push({
+      x: r() * 256,
+      y: r() * 256,
+      a: r() * Math.PI,
+      w: 3 + r() * 7,
+      h: 2 + r() * 4.5,
+      t: r(),
+    });
+  }
+  const map = canvasTex(256, 256, (ctx) => {
+    ctx.fillStyle = baseColor;
+    ctx.fillRect(0, 0, 256, 256);
+    for (const f of flakes) {
+      ctx.save();
+      ctx.translate(f.x, f.y);
+      ctx.rotate(f.a);
+      ctx.fillStyle = f.t < 0.4 ? crispColor : f.t < 0.78 ? baseColor : lightColor;
+      ctx.globalAlpha = 0.35 + (f.t % 0.35);
+      ctx.beginPath();
+      ctx.ellipse(0, 0, f.w, f.h, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+  });
+  const bump = canvasTex(
+    256,
+    256,
+    (ctx) => {
+      ctx.fillStyle = '#707070';
+      ctx.fillRect(0, 0, 256, 256);
+      for (const f of flakes) {
+        ctx.save();
+        ctx.translate(f.x, f.y);
+        ctx.rotate(f.a);
+        const v = Math.round(120 + f.t * 135);
+        ctx.fillStyle = `rgb(${v},${v},${v})`;
+        ctx.beginPath();
+        ctx.ellipse(0, 0, f.w, f.h, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+    },
+    false,
+  );
+  map.repeat.set(2, 2);
+  bump.repeat.set(2, 2);
+  return { map, bump };
+}
+
+/** 卵焼きの外側の焼き目テクスチャ */
+export function tamagoSkinTexture(): THREE.CanvasTexture {
+  return canvasTex(256, 256, (ctx) => {
+    const r = rng(31);
+    ctx.fillStyle = '#fad859';
+    ctx.fillRect(0, 0, 256, 256);
+    for (let i = 0; i < 38; i++) {
+      const g = ctx.createRadialGradient(0, 0, 0, 0, 0, 1);
+      g.addColorStop(0, `rgba(196, 120, 32, ${0.22 + r() * 0.28})`);
+      g.addColorStop(0.65, `rgba(218, 152, 48, ${0.12 + r() * 0.14})`);
+      g.addColorStop(1, 'rgba(218, 152, 48, 0)');
+      ctx.save();
+      ctx.translate(r() * 256, r() * 256);
+      ctx.rotate(r() * Math.PI);
+      ctx.scale(14 + r() * 34, 8 + r() * 20);
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(0, 0, 1, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+  });
+}
+
+/** 焼き鮭の皮（銀色のうろこ感＋香ばしい焦げ目） */
+export function salmonSkinTexture(): THREE.CanvasTexture {
+  return canvasTex(256, 128, (ctx) => {
+    const r = rng(53);
+    const grad = ctx.createLinearGradient(0, 0, 0, 128);
+    grad.addColorStop(0, '#5a5c63');
+    grad.addColorStop(0.5, '#9ea4ad');
+    grad.addColorStop(1, '#686460');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, 256, 128);
+    // 細かな鱗の網目
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.22)';
+    ctx.lineWidth = 1.2;
+    for (let y = 0; y <= 128; y += 12) {
+      for (let x = 0; x <= 256; x += 14) {
+        ctx.beginPath();
+        ctx.arc(x + ((y / 12) % 2) * 7, y, 7, 0, Math.PI);
+        ctx.stroke();
+      }
+    }
+    // 焦げ目
+    for (let i = 0; i < 18; i++) {
+      const g = ctx.createRadialGradient(0, 0, 0, 0, 0, 1);
+      g.addColorStop(0, 'rgba(55, 32, 18, 0.55)');
+      g.addColorStop(1, 'rgba(55, 32, 18, 0)');
+      ctx.save();
+      ctx.translate(r() * 256, r() * 128);
+      ctx.scale(10 + r() * 24, 6 + r() * 14);
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(0, 0, 1, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+  });
+}
+
+/** ハンバーグのこんがり焼き目と肉粒テクスチャ */
+export function hamburgTexture(): THREE.CanvasTexture {
+  return canvasTex(256, 256, (ctx) => {
+    const r = rng(63);
+    ctx.fillStyle = '#7d4425';
+    ctx.fillRect(0, 0, 256, 256);
+    for (let i = 0; i < 420; i++) {
+      ctx.fillStyle =
+        r() > 0.5
+          ? `rgba(60, 26, 12, ${0.18 + r() * 0.28})`
+          : `rgba(155, 92, 52, ${0.15 + r() * 0.22})`;
+      ctx.beginPath();
+      ctx.arc(r() * 256, r() * 256, 1.5 + r() * 3.5, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    // 焦げ目の焼き痕
+    for (let i = 0; i < 16; i++) {
+      const g = ctx.createRadialGradient(0, 0, 0, 0, 0, 1);
+      g.addColorStop(0, 'rgba(42, 16, 8, 0.45)');
+      g.addColorStop(1, 'rgba(42, 16, 8, 0)');
+      ctx.save();
+      ctx.translate(r() * 256, r() * 256);
+      ctx.scale(14 + r() * 28, 10 + r() * 18);
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(0, 0, 1, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+  });
+}
+
 /** ごはんの表面（米粒を敷き詰めた模様）。凹凸にも使う */
 export function riceTexture(): THREE.CanvasTexture {
   return canvasTex(256, 256, (ctx) => {

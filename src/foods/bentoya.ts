@@ -1,6 +1,7 @@
 // お弁当屋さんの定番：のり弁・揚げ物・肉のおかずなど
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { friedTextures, noriTexture } from '../textures';
 import {
   memo,
   std,
@@ -8,6 +9,7 @@ import {
   mesh,
   group,
   bumpify,
+  boxUV,
   denseRoundedBox,
   puckGeo,
   type FoodDef,
@@ -285,9 +287,12 @@ export const BENTOYA: FoodDef[] = [
       return group(
         mesh(
           g,
-          memo('m.norisheet', () =>
-            std('#ffffff', 0.42, { vertexColors: true, side: THREE.DoubleSide }),
-          ),
+          memo('m.norisheet', () => {
+            const map = noriTexture();
+            map.repeat.set(2, 1.5);
+            // 色は海苔の模様に任せる（頂点色も濃い緑なので、掛け合わせると真っ黒になる）
+            return std('#ffffff', 0.44, { map, side: THREE.DoubleSide });
+          }),
         ),
       );
     },
@@ -313,10 +318,23 @@ export const BENTOYA: FoodDef[] = [
           const x = p.getX(i);
           p.setZ(i, p.getZ(i) * (1 - (x + 2.4) * 0.05));
         }
-        b = bumpify(b, 0.08, 3.4, 0.06, 21);
-        return friedColors(b, '#e7ad55', '#b66d26', [2.4, 1.5]);
+        b = boxUV(bumpify(b, 0.08, 3.4, 0.06, 21), 0.25);
+        return friedColors(b, '#fff3de', '#c98849', [2.4, 1.5]);
       });
-      return group(mesh(g, vcol('m.fishfry', 0.82)));
+      return group(
+        mesh(
+          g,
+          memo('m.fishfry', () => {
+            const { map, bump } = friedTextures('#e7ad55', '#b66d26', '#f7d899', 41);
+            return std('#ffffff', 0.82, {
+              map,
+              bumpMap: bump,
+              bumpScale: 0.45,
+              vertexColors: true,
+            });
+          }),
+        ),
+      );
     },
   },
   {
@@ -441,10 +459,21 @@ export const BENTOYA: FoodDef[] = [
     shapes: () => [{ kind: 'box', half: [2.5, 0.7, 1.6] }],
     build: () => {
       const { body, face } = slices('g.tonkatsu', 4, [0.95, 1.4, 3.1], (g) =>
-        friedColors(g, '#e5a548', '#a8601e', [0.6, 1.5]),
+        friedColors(boxUV(g, 0.28), '#fff1d9', '#bf7a3c', [0.6, 1.5]),
       );
       return group(
-        mesh(body, vcol('m.tonkatsu', 0.85)),
+        mesh(
+          body,
+          memo('m.tonkatsu', () => {
+            const { map, bump } = friedTextures('#e5a548', '#a8601e', '#f5d494', 43);
+            return std('#ffffff', 0.85, {
+              map,
+              bumpMap: bump,
+              bumpScale: 0.5,
+              vertexColors: true,
+            });
+          }),
+        ),
         mesh(
           face,
           memo('m.tonkatsu_face', () => std('#efe0cc', 0.6, { side: THREE.DoubleSide })),
@@ -466,10 +495,23 @@ export const BENTOYA: FoodDef[] = [
     shapes: () => [{ kind: 'cyl', rt: 2.0, rb: 2.0, h: 1.9, seg: 12 }],
     build: () => {
       const g = memo('g.menchi', () => {
-        const b = bumpify(puckGeo(2.0, 1.9, 0.45), 0.12, 3.6, 0.08, 17);
-        return friedColors(b, '#cf8a3a', '#7e4517', [2.0, 2.0]);
+        const b = boxUV(bumpify(puckGeo(2.0, 1.9, 0.45), 0.12, 3.6, 0.08, 17), 0.25);
+        return friedColors(b, '#ffe9cc', '#ad6a34', [2.0, 2.0]);
       });
-      return group(mesh(g, vcol('m.menchi', 0.85)));
+      return group(
+        mesh(
+          g,
+          memo('m.menchi', () => {
+            const { map, bump } = friedTextures('#cf8a3a', '#7e4517', '#ebb96e', 47);
+            return std('#ffffff', 0.85, {
+              map,
+              bumpMap: bump,
+              bumpScale: 0.5,
+              vertexColors: true,
+            });
+          }),
+        ),
+      );
     },
   },
   {
