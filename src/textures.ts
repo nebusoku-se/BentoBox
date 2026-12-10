@@ -310,6 +310,115 @@ export function tamagoSkinTexture(): THREE.CanvasTexture {
   });
 }
 
+/**
+ * 焼き鮭の切り身の身（上から見た模様）。outline は切り身の輪郭（x, z、cm）、
+ * skin はそのうち皮側の線。span cm 四方を 1 枚に描く（UV は x / span + 0.5, z / span + 0.5）
+ */
+export function grilledSalmonTexture(
+  outline: [number, number][],
+  skin: [number, number][],
+  span: number,
+  skinUV: [number, number],
+  sideUV: [number, number],
+): THREE.CanvasTexture {
+  const S = 512;
+  const px = (x: number) => (x / span + 0.5) * S;
+  // CanvasTexture は上下が反転して貼られるので、z が大きいほど上に描く
+  const pz = (z: number) => (0.5 - z / span) * S;
+  const path = (ctx: CanvasRenderingContext2D, pts: [number, number][], close: boolean) => {
+    ctx.beginPath();
+    pts.forEach(([x, z], i) => (i ? ctx.lineTo(px(x), pz(z)) : ctx.moveTo(px(x), pz(z))));
+    if (close) ctx.closePath();
+  };
+  return canvasTex(S, S, (ctx) => {
+    const r = rng(91);
+    // 焼けた身：ややくすんだサーモンピンク（腹側ほど明るい）
+    const g = ctx.createLinearGradient(0, pz(-2), 0, pz(2));
+    g.addColorStop(0, '#d9733f');
+    g.addColorStop(0.5, '#e8884f');
+    g.addColorStop(1, '#efa064');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, S, S);
+    // 身の筋（白っぽい脂の線）：皮側から腹側へ、ゆるい弧
+    ctx.lineCap = 'round';
+    for (let k = 0; k < 11; k++) {
+      const x0 = -3.2 + k * 0.62 + (r() - 0.5) * 0.2;
+      ctx.strokeStyle = `rgba(252, 222, 186, ${0.3 + r() * 0.15})`;
+      ctx.lineWidth = 1.3 + r() * 0.9;
+      ctx.beginPath();
+      ctx.moveTo(px(x0), pz(-1.8));
+      // 途中で向きが変わる、ゆるい「く」の字
+      ctx.quadraticCurveTo(px(x0 + 0.7), pz(-0.2), px(x0 + 0.1), pz(0.6));
+      ctx.quadraticCurveTo(px(x0 - 0.4), pz(1.3), px(x0 - 0.1), pz(2.0));
+      ctx.stroke();
+    }
+    // 焼き色：ふちほど香ばしく
+    ctx.save();
+    ctx.filter = 'blur(7px)';
+    ctx.strokeStyle = 'rgba(132, 66, 26, 0.75)';
+    ctx.lineWidth = 40;
+    path(ctx, outline, true);
+    ctx.stroke();
+    ctx.restore();
+    // 皮のすぐ内側の濃い身（血合い）と、上から見える皮のふち
+    ctx.save();
+    ctx.filter = 'blur(3px)';
+    ctx.strokeStyle = 'rgba(120, 66, 56, 0.7)';
+    ctx.lineWidth = 18;
+    path(
+      ctx,
+      skin.map(([x, z]) => [x, z + 0.42]),
+      false,
+    );
+    ctx.stroke();
+    ctx.filter = 'blur(1px)';
+    ctx.strokeStyle = 'rgba(96, 98, 106, 0.95)';
+    ctx.lineWidth = 16;
+    path(
+      ctx,
+      skin.map(([x, z]) => [x, z + 0.05]),
+      false,
+    );
+    ctx.stroke();
+    ctx.strokeStyle = 'rgba(190, 194, 200, 0.6)';
+    ctx.lineWidth = 4;
+    path(
+      ctx,
+      skin.map(([x, z]) => [x, z + 0.1]),
+      false,
+    );
+    ctx.stroke();
+    ctx.restore();
+    // ところどころの焼きむらと焦げ
+    for (let i = 0; i < 46; i++) {
+      const x = (r() - 0.5) * 6;
+      const z = (r() - 0.5) * 3;
+      const rad = 12 + r() * 30;
+      const gr = ctx.createRadialGradient(px(x), pz(z), 0, px(x), pz(z), rad);
+      gr.addColorStop(0, `rgba(150, 76, 30, ${0.25 + r() * 0.3})`);
+      gr.addColorStop(1, 'rgba(160, 88, 40, 0)');
+      ctx.fillStyle = gr;
+      ctx.fillRect(px(x) - rad, pz(z) - rad, rad * 2, rad * 2);
+    }
+    for (let i = 0; i < 18; i++) {
+      ctx.fillStyle = `rgba(70, 38, 22, ${0.35 + r() * 0.3})`;
+      ctx.beginPath();
+      ctx.arc(px((r() - 0.5) * 6), pz((r() - 0.5) * 3), 1.5 + r() * 3, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    // 皮と側面の色見本（輪郭の外。形の側から、この点の色を使う）
+    const sw = (uv: [number, number], fill: string | CanvasGradient) => {
+      const cx = uv[0] * S;
+      const cy = (1 - uv[1]) * S;
+      ctx.fillStyle = fill;
+      ctx.fillRect(cx - 12, cy - 14, 24, 28);
+    };
+    ctx.filter = 'none';
+    sw(sideUV, '#e08a58');
+    sw(skinUV, '#6f7178');
+  });
+}
+
 /** 焼き鮭の皮（銀色のうろこ感＋香ばしい焦げ目） */
 export function salmonSkinTexture(): THREE.CanvasTexture {
   return canvasTex(256, 128, (ctx) => {

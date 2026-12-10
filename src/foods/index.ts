@@ -93,6 +93,13 @@ export function variantOf(def: FoodDef, i: number): FoodDef {
   if (!d) {
     d = sized({ ...raw, variant: i, shapes: v.shapes ?? raw.shapes, build: v.build ?? raw.build });
     if (v.scale) d = { ...scaled(d, v.scale), amount: d.amount * v.scale ** 2 };
+    if (v.weight) {
+      const w = v.weight;
+      const nutri = Object.fromEntries(
+        Object.entries(d.nutri).map(([k, n]) => [k, (n ?? 0) * w]),
+      ) as FoodDef['nutri'];
+      d = { ...d, mass: d.mass * w, amount: d.amount * w, nutri };
+    }
     variantCache.set(key, d);
   }
   return d;

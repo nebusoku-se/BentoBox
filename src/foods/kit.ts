@@ -45,6 +45,8 @@ export interface FoodVariant {
   label: string;
   /** 大きさの倍率（見た目・当たり判定・重さ・色合いの量も合わせる） */
   scale?: number;
+  /** 別の形のときの量の倍率（重さ・色合いの量・栄養）。scale では自動で合わせる */
+  weight?: number;
   /** 別の形（無ければ元の形） */
   shapes?: () => ShapeSpec[];
   build?: () => THREE.Object3D;

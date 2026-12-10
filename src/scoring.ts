@@ -149,7 +149,7 @@ export const COMBOS: { name: string; hint: string; need: string[][]; minDistinct
     hint: 'アルミカップにおかず',
     need: [
       ['alucup', 'alucup_red', 'alucup_green', 'alucup_yellow', 'alucup_sq'],
-      ['napolitan', 'macaroni', 'potesara'],
+      ['napolitan', 'potesara'],
     ],
   },
   {

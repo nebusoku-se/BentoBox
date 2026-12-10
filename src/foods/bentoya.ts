@@ -211,15 +211,113 @@ function bits(
   });
 }
 
-/** 盛った副菜の土台（ポテサラのようなこんもりした山） */
-function mound(key: string, r: number, h: number, seed: number) {
+/** 半球の山の高さ（底は y = -h/2）。d は真ん中からの距離 */
+const domeY = (r: number, h: number, d: number) =>
+  -h / 2 + h * Math.sqrt(Math.max(0, 1 - (Math.min(d, r) / r) ** 2));
+
+/** 盛り付けの芯になる山（すじの間から下が透けて見えないように） */
+function domeCore(key: string, r: number, h: number, sz: number, seed: number) {
   return memo(key, () => {
-    const b = bumpify(new THREE.IcosahedronGeometry(r, 3), 0.12, 2.4, 0.04, seed);
-    b.scale(1, h / (2 * r), 1);
-    const p = b.attributes.position;
-    for (let i = 0; i < p.count; i++) p.setY(i, Math.max(p.getY(i), -h * 0.35));
-    b.computeVertexNormals();
+    const g = new THREE.SphereGeometry(1, 40, 14, 0, Math.PI * 2, 0, Math.PI / 2);
+    // すじより少し小さく低く（ふちの下からのぞかないように）
+    g.scale(r * 0.88, h * 0.92, r * 0.88);
+    g.translate(0, -h / 2, 0);
+    const b = bumpify(g, 0.04, 3, 0.03, seed);
+    b.scale(1, 1, sz);
     return b;
+  });
+}
+
+/**
+ * 山の表面に沿わせた細いすじ（パスタ・千切りキャベツ）。
+ * swirl ならフォークで巻いたように山のまわりをめぐり、そうでなければ向きばらばらに散る
+ */
+function surfaceStrands(
+  key: string,
+  o: {
+    n: number;
+    r: number;
+    h: number;
+    sz: number;
+    thick: number;
+    len: number;
+    seed: number;
+    swirl: boolean;
+  },
+) {
+  return memo(key, () => {
+    const rnd = rng(o.seed);
+    const parts: THREE.BufferGeometry[] = [];
+    const steps = 9;
+    for (let i = 0; i < o.n; i++) {
+      const a0 = rnd() * Math.PI * 2;
+      const r0 = Math.sqrt(rnd()) * o.r * 0.95;
+      let x = Math.cos(a0) * r0;
+      let z = Math.sin(a0) * r0;
+      let dir = rnd() * Math.PI * 2;
+      const sgn = rnd() < 0.5 ? -1 : 1;
+      // すじごとに少しずつ高さを変えて、重なりの厚みを出す
+      const lift = o.thick * (0.9 + rnd() * 2.5);
+      const step = o.len / steps;
+      const pts: THREE.Vector3[] = [];
+      for (let k = 0; k <= steps; k++) {
+        const d = Math.hypot(x, z);
+        pts.push(new THREE.Vector3(x, domeY(o.r, o.h, d) + lift, z));
+        if (o.swirl) {
+          // 真ん中のまわりをめぐる向き（少しずつ外や内へずれる）
+          const a = Math.atan2(z, x) + (sgn * step) / Math.max(d, 0.35);
+          const nr = THREE.MathUtils.clamp(d + (rnd() - 0.5) * step * 0.5, 0.1, o.r * 0.98);
+          x = Math.cos(a) * nr;
+          z = Math.sin(a) * nr;
+        } else {
+          dir += (rnd() - 0.5) * 0.9;
+          x += Math.cos(dir) * step;
+          z += Math.sin(dir) * step;
+          const nd = Math.hypot(x, z);
+          if (nd > o.r * 0.98) {
+            x *= (o.r * 0.98) / nd;
+            z *= (o.r * 0.98) / nd;
+            dir += Math.PI * 0.6;
+          }
+        }
+      }
+      parts.push(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), steps * 4, o.thick, 5));
+    }
+    const g = mergeGeometries(parts);
+    g.scale(1, 1, o.sz);
+    return g;
+  });
+}
+
+/** 山の表面に具を置く（表面の向きに合わせて寝かせる） */
+function onDome(
+  key: string,
+  o: { n: number; r: number; h: number; sz: number; seed: number; lift: number },
+  make: (rnd: () => number) => THREE.BufferGeometry,
+) {
+  return memo(key, () => {
+    const rnd = rng(o.seed);
+    const parts: THREE.BufferGeometry[] = [];
+    const up = new THREE.Vector3(0, 1, 0);
+    for (let i = 0; i < o.n; i++) {
+      const a = rnd() * Math.PI * 2;
+      const rr = Math.sqrt(rnd()) * o.r * 0.8;
+      const x = Math.cos(a) * rr;
+      const z = Math.sin(a) * rr;
+      const y = domeY(o.r, o.h, rr);
+      // 楕円体の表面の向き
+      const n = new THREE.Vector3(x / o.r ** 2, (y + o.h / 2) / o.h ** 2, z / o.r ** 2).normalize();
+      const g = make(rnd);
+      g.rotateY(rnd() * Math.PI * 2);
+      g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(up, n));
+      g.translate(x + n.x * o.lift, y + n.y * o.lift, z + n.z * o.lift);
+      for (const k of Object.keys(g.attributes))
+        if (k !== 'position' && k !== 'normal') g.deleteAttribute(k);
+      parts.push(g.index ? g.toNonIndexed() : g);
+    }
+    const g = mergeGeometries(parts);
+    g.scale(1, 1, o.sz);
+    return g;
   });
 }
 
@@ -248,6 +346,26 @@ function pickle(
 
 const vcol = (key: string, roughness: number) =>
   memo(key, () => std('#ffffff', roughness, { vertexColors: true }));
+
+/** 白身フライの衣（w × h × d、片側を少し細くした切り身の形） */
+function fishfryGeo(key: string, w: number, h: number, d: number) {
+  return memo(key, () => {
+    let b: THREE.BufferGeometry = denseRoundedBox(w, h, d, 0.5, 0.2);
+    const p = b.attributes.position;
+    for (let i = 0; i < p.count; i++) {
+      const x = p.getX(i);
+      p.setZ(i, p.getZ(i) * (1 - ((x + w / 2) / w) * 0.24));
+    }
+    b = boxUV(bumpify(b, 0.08, 3.4, 0.06, 21), 0.25);
+    return friedColors(b, '#fff3de', '#c98849', [w / 2, d / 2]);
+  });
+}
+
+const fishfryMat = () =>
+  memo('m.fishfry', () => {
+    const { map, bump } = friedTextures('#e7ad55', '#b66d26', '#f7d899', 41);
+    return std('#ffffff', 0.82, { map, bumpMap: bump, bumpScale: 0.45, vertexColors: true });
+  });
 
 const tonkatsuMat = () =>
   memo('m.tonkatsu', () => {
@@ -295,7 +413,7 @@ export const BENTOYA: FoodDef[] = [
     edible: true,
     mass: 0.1,
     pitch: 1.2,
-    // 薄すぎると床を突き抜けるので、当たり判定は少し厚め
+    // 薄すぎると床を突き抜けるので、当たり判定は少し厚め。見た目は判定の真ん中（上に重い物が乗って少し沈んでも、ごはんに埋もれない）
     shapes: () => [{ kind: 'box', half: [3.2, 0.09, 2.2] }],
     build: () => {
       const g = memo('g.norisheet', () => {
@@ -310,7 +428,7 @@ export const BENTOYA: FoodDef[] = [
           const x = a.getX(i);
           const z = a.getZ(i);
           // ごはんに貼りついた、わずかなしわ
-          a.setY(i, 0.03 * Math.sin(x * 2.3 + z * 1.1) * Math.sin(z * 3.1 - x * 0.7) - 0.05);
+          a.setY(i, 0.07 + 0.03 * Math.sin(x * 2.3 + z * 1.1) * Math.sin(z * 3.1 - x * 0.7));
           const k = 0.5 + 0.5 * Math.sin(x * 9.1 + z * 7.3) * Math.sin(z * 11.7 - x * 5.3);
           c.copy(base).lerp(hi, k * 0.6);
           cols.push(c.r, c.g, c.b);
@@ -344,33 +462,17 @@ export const BENTOYA: FoodDef[] = [
     mass: 1.3,
     pitch: 0.95,
     shapes: () => [{ kind: 'box', half: [2.4, 0.6, 1.55] }],
-    build: () => {
-      const g = memo('g.fishfry', () => {
-        let b: THREE.BufferGeometry = denseRoundedBox(4.8, 1.2, 3.1, 0.5, 0.2);
-        // 片側を少し細く（切り身の形）
-        const p = b.attributes.position;
-        for (let i = 0; i < p.count; i++) {
-          const x = p.getX(i);
-          p.setZ(i, p.getZ(i) * (1 - (x + 2.4) * 0.05));
-        }
-        b = boxUV(bumpify(b, 0.08, 3.4, 0.06, 21), 0.25);
-        return friedColors(b, '#fff3de', '#c98849', [2.4, 1.5]);
-      });
-      return group(
-        mesh(
-          g,
-          memo('m.fishfry', () => {
-            const { map, bump } = friedTextures('#e7ad55', '#b66d26', '#f7d899', 41);
-            return std('#ffffff', 0.82, {
-              map,
-              bumpMap: bump,
-              bumpScale: 0.45,
-              vertexColors: true,
-            });
-          }),
-        ),
-      );
-    },
+    variants: [
+      { label: 'ふつう' },
+      {
+        // のり弁の主役になる、箱の端から端まであるような大きな白身フライ
+        label: '大きめ',
+        weight: 2.2,
+        shapes: () => [{ kind: 'box', half: [4.3, 0.65, 1.95] }],
+        build: () => group(mesh(fishfryGeo('g.fishfry_big', 8.6, 1.3, 3.9), fishfryMat())),
+      },
+    ],
+    build: () => group(mesh(fishfryGeo('g.fishfry', 4.8, 1.2, 3.1), fishfryMat())),
   },
   {
     id: 'chikuwaten',
@@ -773,75 +875,53 @@ export const BENTOYA: FoodDef[] = [
     pitch: 0.95,
     shapes: () => [{ kind: 'cyl', rt: 1.3, rb: 1.65, h: 1.3, seg: 10 }],
     build: () => {
-      const pasta = strands('g.napolitan', {
-        n: 40,
-        r: 1.6,
-        h: 1.5,
-        thick: 0.075,
-        len: 1.6,
+      const R = 1.55;
+      const H = 1.25;
+      const dome = { r: R, h: H, sz: 1 };
+      const core = domeCore('g.napolitan_core', R, H, 1, 8);
+      const pasta = surfaceStrands('g.napolitan2', {
+        ...dome,
+        n: 130,
+        thick: 0.062,
+        len: 2.3,
         seed: 7,
+        swirl: true,
       });
-      const pepper = bits(
-        'g.napolitan_pepper',
-        { n: 7, r: 1.3, h: 1.4, size: 1, seed: 3 },
-        () => new THREE.TorusGeometry(0.22, 0.05, 4, 10, Math.PI * 1.2),
+      const sausage = onDome(
+        'g.napolitan_sausage',
+        { ...dome, n: 5, seed: 3, lift: 0.16 },
+        () => new THREE.CylinderGeometry(0.27, 0.27, 0.1, 16),
       );
-      const ham = bits(
-        'g.napolitan_ham',
-        { n: 6, r: 1.3, h: 1.5, size: 1, seed: 5 },
-        () => new THREE.BoxGeometry(0.4, 0.06, 0.18),
-      );
+      const pepper = onDome('g.napolitan_pepper2', { ...dome, n: 7, seed: 5, lift: 0.14 }, () => {
+        const t = new THREE.TorusGeometry(0.2, 0.045, 5, 12, Math.PI * 1.3);
+        t.rotateX(Math.PI / 2);
+        return t;
+      });
+      const onion = onDome('g.napolitan_onion', { ...dome, n: 5, seed: 9, lift: 0.13 }, () => {
+        const t = new THREE.TorusGeometry(0.28, 0.04, 4, 10, Math.PI * 0.7);
+        t.rotateX(Math.PI / 2);
+        return t;
+      });
       return group(
+        mesh(
+          core,
+          memo('m.napolitan_core', () => glossy('#c24a20', 0.45, 0.4)),
+        ),
         mesh(
           pasta,
           memo('m.napolitan', () => glossy('#d85a2a', 0.35, 0.6)),
+        ),
+        mesh(
+          sausage,
+          memo('m.napolitan_sausage', () => glossy('#cf6a55', 0.4, 0.4)),
         ),
         mesh(
           pepper,
           memo('m.pepper', () => glossy('#3c8a2e', 0.35, 0.5)),
         ),
         mesh(
-          ham,
-          memo('m.ham', () => std('#e99a8c', 0.5)),
-        ),
-      );
-    },
-  },
-  {
-    id: 'macaroni',
-    name: 'マカロニサラダ',
-    short: 'マカロニ',
-    category: '副菜',
-    nutri: { staple: 0.2, veg: 0.3 },
-    colors: { white: 0.7, yellow: 0.3 },
-    amount: 0.6,
-    edible: true,
-    mass: 0.8,
-    pitch: 0.95,
-    shapes: () => [{ kind: 'cyl', rt: 1.1, rb: 1.55, h: 1.75, seg: 10, pos: [0, -0.07, 0] }],
-    build: () => {
-      const elbows = bits(
-        'g.macaroni',
-        { n: 38, r: 1.35, h: 1.6, size: 1, seed: 11 },
-        () => new THREE.TorusGeometry(0.24, 0.1, 8, 12, Math.PI * 0.75),
-      );
-      const veg = bits(
-        'g.macaroni_veg',
-        { n: 8, r: 1.2, h: 1.5, size: 1, seed: 13 },
-        () => new THREE.BoxGeometry(0.16, 0.16, 0.16),
-      );
-      return group(
-        mesh(
-          mound('g.macaroni_base', 1.3, 0.7, 12),
-          memo('m.macaroni_base', () => std('#f4ecd0', 0.6)),
-        ),
-        mesh(
-          elbows,
-          memo('m.macaroni', () => glossy('#f2d98f', 0.4, 0.4)),
-        ),
-        mesh(
-          veg,
-          memo('m.carrot', () => std('#ef7d33', 0.5)),
+          onion,
+          memo('m.onion', () => glossy('#f0e2bf', 0.4, 0.4)),
         ),
       );
     },
@@ -911,34 +991,38 @@ export const BENTOYA: FoodDef[] = [
     pitch: 0.9,
     shapes: () => [{ kind: 'box', half: [2.0, 0.4, 1.5], pos: [0, 0.05, 0] }],
     build: () => {
-      const light = strands('g.cabbage_a', {
-        n: 60,
-        r: 2.0,
-        h: 0.9,
-        thick: 0.035,
-        len: 1.2,
+      const dome = { r: 1.95, h: 1.05, sz: 0.78 };
+      const core = domeCore('g.cabbage_core', dome.r, dome.h, dome.sz, 18);
+      const light = surfaceStrands('g.cabbage_a2', {
+        ...dome,
+        n: 270,
+        thick: 0.034,
+        len: 1.1,
         seed: 17,
+        swirl: false,
       });
-      const green = strands('g.cabbage_b', {
-        n: 30,
-        r: 1.9,
-        h: 0.9,
-        thick: 0.035,
-        len: 1.2,
+      const green = surfaceStrands('g.cabbage_b2', {
+        ...dome,
+        n: 110,
+        thick: 0.034,
+        len: 1.0,
         seed: 19,
+        swirl: false,
       });
-      const g = group(
+      return group(
+        mesh(
+          core,
+          memo('m.cabbage_core', () => std('#dde9b4', 0.7)),
+        ),
         mesh(
           light,
-          memo('m.cabbage_a', () => std('#eef3d6', 0.5)),
+          memo('m.cabbage_a', () => std('#f4f5da', 0.6)),
         ),
         mesh(
           green,
-          memo('m.cabbage_b', () => std('#b9d77e', 0.5)),
+          memo('m.cabbage_b', () => std('#b4d47a', 0.6)),
         ),
       );
-      g.scale.set(1, 1, 0.78);
-      return g;
     },
   },
   {

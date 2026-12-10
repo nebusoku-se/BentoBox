@@ -1,8 +1,7 @@
 // 主菜（おかず）
 import * as THREE from 'three';
-import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { friedTextures, hamburgTexture, salmonSkinTexture, salmonTexture } from '../textures';
+import { friedTextures, grilledSalmonTexture, hamburgTexture } from '../textures';
 import {
   memo,
   std,
@@ -11,7 +10,7 @@ import {
   group,
   bumpify,
   boxUV,
-  roundedPolyShape,
+  denseRoundedBox,
   ellipsePts,
   puckGeo,
   RX,
@@ -44,6 +43,89 @@ function ebiGeo(): THREE.BufferGeometry {
     return g;
   });
 }
+
+// ---------- 焼き鮭の切り身 ----------
+
+/** 身の模様の 1 枚に描く広さ（cm） */
+const SALMON_SPAN = 8;
+const SALMON_W = 6.2;
+/** 皮側（z が負）と腹側の線（t = 0..1 は左端から右端） */
+const salmonSkinZ = (t: number) => -1.3 - 0.3 * Math.sin(Math.PI * t);
+const salmonBellyZ = (t: number) => 1.1 + 0.6 * Math.sin(Math.PI * (0.12 + 0.76 * t));
+
+/** 上から見た切り身の輪郭（x, z）と、そのうち皮側の線 */
+function salmonOutline(): { outline: [number, number][]; skinLine: [number, number][] } {
+  const skinLine: [number, number][] = [];
+  const belly: [number, number][] = [];
+  for (let i = 0; i <= 20; i++) {
+    const t = i / 20;
+    const x = -SALMON_W / 2 + SALMON_W * t;
+    skinLine.push([x, salmonSkinZ(t)]);
+    belly.push([x, salmonBellyZ(t)]);
+  }
+  return { outline: [...skinLine, ...belly.reverse()], skinLine };
+}
+
+/**
+ * 切り身の形：細かい角丸の箱を、皮側はゆるい弧・腹側は丸く、腹側ほど薄く、
+ * 上はわずかにふくらむように曲げる。上面は模様、側面は無地の身、皮側は銀色の皮
+ */
+function salmonGeo(): THREE.BufferGeometry {
+  return memo('g.salmon3', () => {
+    const D = 3.2;
+    let b: THREE.BufferGeometry = denseRoundedBox(SALMON_W, 1.0, D, 0.38, 0.14);
+    const p = b.attributes.position;
+    for (let i = 0; i < p.count; i++) {
+      const x = p.getX(i);
+      const y = p.getY(i);
+      const z = p.getZ(i);
+      const t = THREE.MathUtils.clamp((x + SALMON_W / 2) / SALMON_W, 0, 1);
+      const u = (z + D / 2) / D;
+      const zs = salmonSkinZ(t);
+      const zb = salmonBellyZ(t);
+      // 腹側ほど薄く、真ん中が少しふくらむ
+      let ny = y * (1 - 0.28 * u);
+      if (y > 0) ny += 0.12 * Math.sin(Math.PI * t) * Math.sin(Math.PI * Math.min(1, u * 1.3));
+      p.setXYZ(i, x, ny, zs + (zb - zs) * u);
+    }
+    b = bumpify(b, 0.04, 2.6, 0.03, 31);
+    b = b.index ? b.toNonIndexed() : b;
+    b.computeVertexNormals();
+    const pos = b.attributes.position;
+    const nor = b.attributes.normal;
+    const uv: number[] = [];
+    const col: number[] = [];
+    const white = new THREE.Color(1, 1, 1);
+    const hot = new THREE.Color('#a85a2c');
+    const c = new THREE.Color();
+    for (let i = 0; i < pos.count; i++) {
+      const x = pos.getX(i);
+      const z = pos.getZ(i);
+      const ny = nor.getY(i);
+      const t = THREE.MathUtils.clamp((x + SALMON_W / 2) / SALMON_W, 0, 1);
+      const skinSide = z < salmonSkinZ(t) + 0.45 && nor.getZ(i) < -0.35;
+      if (ny > 0.55) {
+        // 上面：模様を上から貼る
+        uv.push(x / SALMON_SPAN + 0.5, z / SALMON_SPAN + 0.5);
+      } else if (skinSide) {
+        uv.push(...SALMON_SKIN_UV);
+      } else {
+        uv.push(...SALMON_SIDE_UV);
+      }
+      // 上のふち（丸み）は焼き色、側面は白（無地の身の色のまま）
+      const k = ny > 0.55 ? 0 : THREE.MathUtils.smoothstep(ny, -0.1, 0.55);
+      c.copy(white).lerp(hot, skinSide ? 0 : k * 0.55);
+      col.push(c.r, c.g, c.b);
+    }
+    b.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+    b.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+    return b;
+  });
+}
+
+/** 模様の 1 枚のうち、皮と側面の色を置いた所（輪郭の外の右端） */
+const SALMON_SKIN_UV: [number, number] = [0.985, 0.03];
+const SALMON_SIDE_UV: [number, number] = [0.985, 0.5];
 
 export const OKAZU: FoodDef[] = [
   {
@@ -241,48 +323,20 @@ export const OKAZU: FoodDef[] = [
     mass: 1.8,
     pitch: 0.85,
     variants: [{ label: 'ふつう' }, { label: '小さめ', scale: 0.75 }],
-    shapes: () => [{ kind: 'box', half: [3.1, 0.8, 1.4] }],
+    shapes: () => [{ kind: 'box', half: [3.1, 0.56, 1.65], pos: [0, 0.03, 0.05] }],
     build: () => {
-      const g = memo('g.salmon', () => {
-        const shape = roundedPolyShape(
-          [
-            [-3, -1.15],
-            [3, -0.95],
-            [2.6, 1.15],
-            [-2.8, 1.25],
-          ],
-          0.45,
-        );
-        const b = new THREE.ExtrudeGeometry(shape, {
-          depth: 1.0,
-          bevelEnabled: true,
-          bevelThickness: 0.25,
-          bevelSize: 0.2,
-          bevelSegments: 3,
-        });
-        b.rotateX(-Math.PI / 2);
-        b.center();
-        return b;
-      });
-      const mat = memo('m.salmon', () => {
-        const t = salmonTexture();
-        t.repeat.set(0.18, 0.18);
+      const mat = memo('m.salmon3', () => {
+        const { outline, skinLine } = salmonOutline();
         return new THREE.MeshPhysicalMaterial({
           color: '#ffffff',
-          map: t,
-          roughness: 0.42,
-          metalness: 0,
-          clearcoat: 0.28,
-          clearcoatRoughness: 0.35,
+          map: grilledSalmonTexture(outline, skinLine, SALMON_SPAN, SALMON_SKIN_UV, SALMON_SIDE_UV),
+          vertexColors: true,
+          roughness: 0.66,
+          clearcoat: 0.12,
+          clearcoatRoughness: 0.6,
         });
       });
-      const skinGeo = memo('g.skin', () => new RoundedBoxGeometry(5.4, 1.2, 0.2, 2, 0.08));
-      const skin = mesh(
-        skinGeo,
-        memo('m.skin', () => std('#ffffff', 0.38, { map: salmonSkinTexture(), metalness: 0.28 })),
-      );
-      skin.position.set(-0.1, 0, -1.38);
-      return group(mesh(g, mat), skin);
+      return group(mesh(salmonGeo(), mat));
     },
   },
   {
