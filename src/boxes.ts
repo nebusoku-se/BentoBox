@@ -55,9 +55,9 @@ export const BOXES: BoxDef[] = [
     id: 'pastel',
     name: '定番パステル長方形',
     desc: 'いちばん自由に詰められる、はじめての1箱に。',
-    depth: 5.4,
-    wall: 0.9,
-    outline: (i) => rrect(18 - 2 * i, 12.5 - 2 * i, Math.max(2.4 - i, 0.2)),
+    depth: 4.4,
+    wall: 0.75,
+    outline: (i) => rrect(14.5 - 2 * i, 10 - 2 * i, Math.max(2.0 - i, 0.2)),
     material: () =>
       new THREE.MeshPhysicalMaterial({
         color: '#f3c2b0',
@@ -71,9 +71,9 @@ export const BOXES: BoxDef[] = [
     id: 'wappa',
     name: '丸型わっぱ',
     desc: '木のぬくもり。角がないので丸い食材がころころ。',
-    depth: 5.0,
-    wall: 0.7,
-    outline: (i) => ellipse(8 - i, 8 - i),
+    depth: 4.0,
+    wall: 0.6,
+    outline: (i) => ellipse(6.4 - i, 6.4 - i),
     material: () => {
       const t = woodBandTexture();
       t.repeat.set(0.12, 0.12);
@@ -84,9 +84,9 @@ export const BOXES: BoxDef[] = [
     id: 'shokado',
     name: '仕切り付き松花堂',
     desc: '4マスに分かれていて、きれいに詰めやすい。',
-    depth: 5.1,
-    wall: 0.9,
-    outline: (i) => rrect(16 - 2 * i, 16 - 2 * i, Math.max(1.2 - i, 0.2)),
+    depth: 4.2,
+    wall: 0.75,
+    outline: (i) => rrect(14 - 2 * i, 14 - 2 * i, Math.max(1.1 - i, 0.2)),
     material: () =>
       new THREE.MeshPhysicalMaterial({
         color: '#a8322a',
@@ -96,17 +96,17 @@ export const BOXES: BoxDef[] = [
         clearcoatRoughness: 0.1,
       }),
     dividers: [
-      { x: 0, z: 0, w: 15.4, d: 0.35 },
-      { x: 0, z: 0, w: 0.35, d: 15.4 },
+      { x: 0, z: 0, w: 13.4, d: 0.35 },
+      { x: 0, z: 0, w: 0.35, d: 13.4 },
     ],
   },
   {
     id: 'alumi',
     name: '小判型アルミ',
     desc: 'レトロな細長い楕円。バランスよく並べるのは少し難しい。',
-    depth: 5.0,
+    depth: 4.0,
     wall: 0.5,
-    outline: (i) => ellipse(10.5 - i, 6 - i),
+    outline: (i) => ellipse(8.5 - i, 5 - i),
     material: () =>
       new THREE.MeshStandardMaterial({ color: '#e6e9ed', roughness: 0.32, metalness: 0.55 }),
   },
