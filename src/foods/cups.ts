@@ -66,18 +66,23 @@ function cupShapes(square: boolean): ShapeSpec[] {
       pos: [0, -CUP.h / 2 + 0.06, 0],
     },
   ];
+  // 壁は上下 2 段（上に向かって広がる形に合わせる）
   const N = 10;
-  const mid = (CUP.top + CUP.bottom) / 2;
-  for (let i = 0; i < N; i++) {
-    const a = (i / N) * Math.PI * 2;
-    const r = mid * outline(square, a);
-    const w = ((2 * Math.PI * r) / N) * 0.58;
-    shapes.push({
-      kind: 'box',
-      half: [w, CUP.h / 2, 0.06],
-      pos: [Math.cos(a) * r, 0, Math.sin(a) * r],
-      rot: [0, Math.PI / 2 - a, 0],
-    });
+  for (const [t, y] of [
+    [0.2, -CUP.h / 4],
+    [square ? 0.7 : 0.85, CUP.h / 4],
+  ]) {
+    for (let i = 0; i < N; i++) {
+      const a = (i / N) * Math.PI * 2;
+      const r = (CUP.bottom + (CUP.top - CUP.bottom) * t) * outline(square, a);
+      const w = ((2 * Math.PI * r) / N) * 0.58;
+      shapes.push({
+        kind: 'box',
+        half: [w, CUP.h / 4, 0.06],
+        pos: [Math.cos(a) * r, y, Math.sin(a) * r],
+        rot: [0, Math.PI / 2 - a, 0],
+      });
+    }
   }
   return shapes;
 }
@@ -268,7 +273,11 @@ export const CUPS: FoodDef[] = [
     edible: false,
     mass: 0.2,
     pitch: 1.6,
-    shapes: () => [{ kind: 'box', half: [1.6, 0.55, 0.5] }],
+    shapes: () => [
+      { kind: 'box', half: [1.72, 0.65, 0.52], pos: [0.13, 0, 0] },
+      // 尾びれ
+      { kind: 'box', half: [0.4, 0.5, 0.1], pos: [-1.8, 0, 0] },
+    ],
     build: () => {
       const { body, soy } = shoyuGeo();
       const cap = memo('g.shoyu_cap', () => {

@@ -214,7 +214,7 @@ export const EXTRA: FoodDef[] = [
     edible: true,
     mass: 0.25,
     pitch: 1.4,
-    shapes: () => [{ kind: 'box', half: [1.55, 0.38, 1.05], pos: [0.25, 0.12, 0] }],
+    shapes: () => [{ kind: 'box', half: [1.31, 0.37, 1.05], pos: [0.26, 0.2, 0] }],
     build: () => {
       const g = memo('g.takuan', () => {
         const pGeo = puckGeo(1.05, 0.32, 0.35, 32);

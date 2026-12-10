@@ -190,7 +190,11 @@ export const OKAZU: FoodDef[] = [
     edible: true,
     mass: 1.3,
     pitch: 1.05,
-    shapes: () => [{ kind: 'box', half: [3.3, 0.85, 0.95], pos: [0, 0, -0.3] }],
+    // 曲がった胴と、反ったしっぽ（1 つの箱だと、しっぽが判定の外へはみ出す）
+    shapes: () => [
+      { kind: 'box', half: [2.5, 0.85, 0.92], pos: [-0.5, 0, -0.04] },
+      { kind: 'box', half: [0.98, 0.6, 0.78], pos: [2.95, 0.05, -0.43] },
+    ],
     build: () => {
       const body = mesh(
         memo('g.ebi_uv', () => boxUV(ebiGeo(), 0.28)),

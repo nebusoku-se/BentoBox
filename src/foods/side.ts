@@ -244,7 +244,7 @@ export const SIDE: FoodDef[] = [
     mass: 0.5,
     pitch: 1.1,
     // ななめに切った 2 切れを並べたもの
-    shapes: () => [{ kind: 'box', half: [1.75, 0.8, 1.6] }],
+    shapes: () => [{ kind: 'box', half: [1.9, 0.8, 1.7], pos: [0.05, 0, 0.09] }],
     build: () => {
       const L = 2.2;
       const SHEAR = 0.75;
@@ -435,7 +435,7 @@ export const SIDE: FoodDef[] = [
     edible: true,
     mass: 0.5,
     pitch: 0.9,
-    shapes: () => [{ kind: 'cyl', rt: 0.9, rb: 1.3, h: 0.9, seg: 10 }],
+    shapes: () => [{ kind: 'cyl', rt: 0.75, rb: 1.08, h: 0.83, seg: 10, pos: [0.08, 0, -0.08] }],
     build: () => {
       const leaves = memo('g.hourenso', () => {
         const parts: THREE.BufferGeometry[] = [];
