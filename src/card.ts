@@ -50,7 +50,6 @@ export function buildCard(
   photo: HTMLCanvasElement,
   r: ScoreResult,
   boxName: string,
-  theme: { name: string; cleared: boolean; date: string } | null = null,
   /** 演出用：bars はバーの伸び、label はシールの貼られ具合（0..1） */
   opts: { bars?: number; label?: number; canvas?: HTMLCanvasElement } = {},
 ): HTMLCanvasElement {
@@ -98,39 +97,6 @@ export function buildCard(
   ctx.clip();
   ctx.drawImage(photo, px, py, pw, ph);
   ctx.restore();
-
-  // お題のハンコ
-  if (theme) {
-    ctx.save();
-    ctx.translate(px + 150, py + 120);
-    ctx.rotate(-0.18);
-    const ks = 1 + (1 - lab) * 1.2;
-    ctx.scale(ks, ks);
-    const col = theme.cleared ? '#e5533d' : '#8f8378';
-    ctx.globalAlpha = 0.92 * lab;
-    ctx.fillStyle = 'rgba(255,255,255,0.82)';
-    ctx.beginPath();
-    ctx.arc(0, 0, 104, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.strokeStyle = col;
-    ctx.lineWidth = 8;
-    ctx.beginPath();
-    ctx.arc(0, 0, 96, 0, Math.PI * 2);
-    ctx.stroke();
-    ctx.lineWidth = 3;
-    ctx.beginPath();
-    ctx.arc(0, 0, 84, 0, Math.PI * 2);
-    ctx.stroke();
-    ctx.fillStyle = col;
-    ctx.textAlign = 'center';
-    ctx.font = `800 22px ${FONT}`;
-    ctx.fillText(`${theme.date}のお題`, 0, -40);
-    fitText(ctx, theme.name, 128, 26, 800, FONT, 12);
-    ctx.fillText(theme.name, 0, -6);
-    ctx.font = `800 46px ${FONT}`;
-    ctx.fillText(theme.cleared ? 'クリア' : 'おしい', 0, 50);
-    ctx.restore();
-  }
 
   // スーパーのお弁当ラベル風シール
   ctx.save();
@@ -184,12 +150,36 @@ export function buildCard(
   ctx.fillText(`『${r.title}』`, W / 2, y);
 
   // 講評
-  y += 58;
+  y += 54;
   ctx.fillStyle = '#8a6f5a';
   ctx.font = `700 32px ${FONT}`;
   for (const line of wrap(ctx, r.comment, W - 180).slice(0, 2)) {
     ctx.fillText(line, W / 2, y);
-    y += 44;
+    y += 42;
+  }
+
+  // 成立コンボのタグ（最大3個＋残り数）
+  if (r.combos.length > 0) {
+    const tags = r.combos.slice(0, 3);
+    if (r.combos.length > 3) tags.push(`+${r.combos.length - 3}`);
+    ctx.font = `800 24px ${FONT}`;
+    const padX = 20;
+    const gap = 14;
+    const widths = tags.map((t) => ctx.measureText(t).width + padX * 2);
+    const totalW = widths.reduce((a, b) => a + b, 0) + gap * (tags.length - 1);
+    let tx = (W - totalW) / 2;
+    const ty = y - 16;
+    ctx.textAlign = 'center';
+    for (let i = 0; i < tags.length; i++) {
+      const tw = widths[i];
+      ctx.fillStyle = '#f6e4d2';
+      rr(ctx, tx, ty, tw, 40, 20);
+      ctx.fill();
+      ctx.fillStyle = '#c66d38';
+      ctx.fillText(tags[i], tx + tw / 2, ty + 28);
+      tx += tw + gap;
+    }
+    y += 42;
   }
 
   // 4項目のバー

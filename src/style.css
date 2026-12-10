@@ -154,6 +154,14 @@ svg {
   line-height: 1.5;
 }
 
+#box-best {
+  font-size: 12px;
+  font-weight: 800;
+  color: var(--shu);
+  margin-top: 3px;
+  min-height: 1.1em;
+}
+
 #box-dots {
   margin-top: 6px;
   display: flex;
@@ -562,52 +570,40 @@ button:focus:not(:focus-visible) {
   color: #e5533d;
 }
 
-/* ---------- お題・ステータス・つまむ ---------- */
-
-.mode-select {
-  display: flex;
-  background: #f1e4d6;
-  border-radius: 999px;
-  padding: 4px;
-  gap: 4px;
-}
-
-.mode-btn {
-  flex: 1;
-  background: none;
-  font-weight: 800;
-  font-size: 15px;
-  padding: 9px 6px;
-  border-radius: 999px;
-  color: var(--sub);
-}
-
-.mode-btn small {
-  font-size: 11px;
-  opacity: 0.8;
-}
-
-.mode-btn.on {
-  background: #fff;
-  color: var(--ink);
-  box-shadow: 0 2px 0 #e6d3c2;
-}
-
-#theme-preview {
-  text-align: center;
-  font-size: 13px;
-  font-weight: 800;
-  color: #d0603a;
-  min-height: 1.2em;
-  margin-top: -4px;
-}
-
 #status {
   flex: 1;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 4px;
+  gap: 3px;
+}
+
+#nut-bar {
+  display: flex;
+  width: 82px;
+  height: 5px;
+  border-radius: 999px;
+  overflow: hidden;
+  background: #ead9c8;
+}
+
+#nut-bar i {
+  display: block;
+  height: 100%;
+  width: 0;
+  transition: width 0.25s ease;
+}
+
+#nut-staple {
+  background: #fffdf8;
+}
+
+#nut-main {
+  background: #e8915a;
+}
+
+#nut-veg {
+  background: #5fb236;
 }
 
 #dots {
@@ -650,41 +646,6 @@ button:focus:not(:focus-visible) {
 #count {
   flex: none;
   font-size: 12px;
-}
-
-#theme-banner {
-  position: absolute;
-  left: 50%;
-  transform: translateX(-50%);
-  top: calc(var(--safe-top) + 82px);
-  background: #fff3e6;
-  border: 2px solid #f2b98f;
-  border-radius: 16px;
-  padding: 5px 14px;
-  font-weight: 800;
-  font-size: 14px;
-  text-align: center;
-  white-space: nowrap;
-  box-shadow: 0 3px 10px rgba(120, 80, 50, 0.12);
-}
-
-#theme-banner b {
-  color: #fff;
-  background: #e5533d;
-  border-radius: 8px;
-  padding: 1px 7px;
-  margin-right: 6px;
-  font-size: 12px;
-}
-
-#theme-banner small {
-  display: block;
-  font-size: 11px;
-  color: var(--sub);
-}
-
-#theme-banner:not(.hidden) ~ #hint {
-  top: calc(var(--safe-top) + 140px);
 }
 
 #combo {
@@ -1014,25 +975,6 @@ button:focus:not(:focus-visible) {
   box-shadow: 0 1px 0 var(--ai);
 }
 
-.mode-select {
-  background: var(--ai-soft);
-  border-radius: 12px;
-}
-
-.mode-btn {
-  border-radius: 9px;
-}
-
-.mode-btn.on {
-  background: var(--ai);
-  color: #fff;
-  box-shadow: none;
-}
-
-#theme-preview {
-  color: var(--shu);
-}
-
 #box-dots i.on {
   background: var(--shu);
 }
@@ -1095,34 +1037,6 @@ button:focus:not(:focus-visible) {
 #hint {
   top: calc(var(--safe-top) + 80px);
   color: var(--ink);
-}
-
-#theme-banner {
-  top: calc(var(--safe-top) + 78px);
-  background: var(--washi);
-  border: 2px solid var(--shu);
-  border-radius: 10px;
-}
-
-#theme-banner b {
-  background: var(--shu);
-}
-
-#theme-banner.clear {
-  border-color: #3fa34d;
-  background: #f2fbf3;
-}
-
-#theme-banner.clear b {
-  background: #3fa34d;
-}
-
-#theme-banner.clear small {
-  color: #2f7d3a;
-}
-
-#theme-banner:not(.hidden) ~ #hint {
-  top: calc(var(--safe-top) + 134px);
 }
 
 #combo {
@@ -1304,6 +1218,22 @@ button:focus:not(:focus-visible) {
   font-family: var(--display);
   font-weight: 400;
   color: var(--ai);
+}
+
+/* 図鑑のタブ（通り名・コンボ） */
+.mode-btn {
+  flex: 1;
+  background: none;
+  font-weight: 800;
+  font-size: 15px;
+  padding: 9px 6px;
+  border-radius: 9px;
+  color: var(--sub);
+}
+
+.mode-btn.on {
+  background: var(--ai);
+  color: #fff;
 }
 
 .book-tabs {

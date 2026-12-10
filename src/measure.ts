@@ -26,12 +26,13 @@ export function measureBento(world: CANNON.World, b: Bento, placed: PlacedLike[]
     return { def: p.def, state };
   });
 
-  // 上から光線を落として、どの高さまで埋まっているかを格子状に調べる
+  // 上から光線を落として、どの高さまで埋まっているか・高さがそろっているかを格子状に調べる
   const bodies = new Set(placed.map((p) => p.body));
   const { minX, maxX, minZ, maxZ } = b.bounds;
   const depth = b.rimY - b.floorTop;
   let sum = 0;
   let n = 0;
+  const heights: number[] = [];
   const st = CONFIG.fillStep;
   for (let x = minX + st / 2; x < maxX; x += st) {
     for (let z = minZ + st / 2; z < maxZ; z += st) {
@@ -45,10 +46,20 @@ export function measureBento(world: CANNON.World, b: Bento, placed: PlacedLike[]
       if (hit && b.dividerBodies.has(ray.body!)) continue;
       n++;
       if (hit && bodies.has(ray.body!)) {
-        // 箱の深さの 55% まで埋まっていれば「ぎっしり」とみなす
-        sum += THREE.MathUtils.clamp((ray.hitPointWorld.y - b.floorTop) / (depth * 0.55), 0, 1);
+        const h = Math.max(0, ray.hitPointWorld.y - b.floorTop);
+        heights.push(h);
+        // 箱の深さの 65% まで埋まっていれば「ぎっしり」とみなす
+        sum += THREE.MathUtils.clamp(h / (depth * 0.65), 0, 1);
       }
     }
   }
-  return { items, fill: n ? sum / n : 0 };
+  // 高さのそろい具合（0..1：デコボコな山積みほど低い）
+  let evenness = 1;
+  if (heights.length >= 6) {
+    const mean = heights.reduce((a, y) => a + y, 0) / heights.length;
+    const variance = heights.reduce((a, y) => a + (y - mean) ** 2, 0) / heights.length;
+    const stdDev = Math.sqrt(variance);
+    evenness = THREE.MathUtils.clamp(1 - Math.max(0, stdDev - 0.85) / 1.8, 0, 1);
+  }
+  return { items, fill: n ? sum / n : 0, evenness };
 }

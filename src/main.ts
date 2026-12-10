@@ -1,11 +1,9 @@
-import * as THREE from 'three';
 import './style.css';
 import { Game } from './game';
 import { BOXES } from './boxes';
 import { FOOD_BY_ID as FOOD_BY_ID_MAIN, FOODS, variantOf, type FoodDef } from './foods';
 import { ATLAS_COLS, makeThumbs } from './thumbs';
 import { bookKey, colorShares, COLORS, findCombos, scoreBento, type ScoreResult } from './scoring';
-import { todayLabel, todaysTheme, type Theme } from './themes';
 import type { FoodDef as Food } from './foods';
 import { HASHTAG } from './card';
 import { waitFonts } from './fontwait';
@@ -49,10 +47,7 @@ function updateInsets(): void {
     const panel = document.querySelector('.title-panel')!.getBoundingClientRect();
     game.insets = { top: logo.bottom + 4, bottom: h - panel.top + 4 };
   } else if (game.mode === 'play') {
-    const banner = $('theme-banner');
-    const top = (
-      banner.classList.contains('hidden') ? document.querySelector('.topbar')! : banner
-    ).getBoundingClientRect();
+    const top = document.querySelector('.topbar')!.getBoundingClientRect();
     const bottom = (
       game.phase === 'rice' ? $('rice-bar') : document.querySelector('.bottombar')!
     ).getBoundingClientRect();
@@ -75,6 +70,8 @@ function showBox(): void {
   const def = BOXES[game.boxIndex];
   $('box-name').textContent = def.name;
   $('box-desc').textContent = def.desc;
+  const best = save.best[def.id] ?? 0;
+  $('box-best').textContent = best > 0 ? `ベスト：${best}点` : '';
   $('box-dots').innerHTML = BOXES.map(
     (_, i) => `<i class="${i === game.boxIndex ? 'on' : ''}"></i>`,
   ).join('');
@@ -113,38 +110,12 @@ $('start').addEventListener('click', () => startPlay());
 
 initBook();
 
-// お題モード
-let theme: Theme | null = null;
-const daily = todaysTheme();
-$('mode-theme').innerHTML = `今日のお題 <small>${todayLabel()}</small>`;
-function setMode(useTheme: boolean): void {
-  theme = useTheme ? daily : null;
-  $('mode-free').classList.toggle('on', !useTheme);
-  $('mode-theme').classList.toggle('on', useTheme);
-  $('theme-preview').textContent = useTheme ? `「${daily.name}」 ${daily.hint}` : '';
-}
-$('mode-free').addEventListener('click', () => {
-  setMode(false);
-  sfx.click();
-});
-$('mode-theme').addEventListener('click', () => {
-  setMode(true);
-  sfx.click();
-});
-setMode(false);
-
 function startPlay(): void {
   sfx.initAudio();
   sfx.select();
   $('title').classList.add('hidden');
   $('hud').classList.remove('hidden');
   game.startPlay();
-  const banner = $('theme-banner');
-  banner.classList.toggle('hidden', !theme);
-  if (theme) {
-    banner.innerHTML = `<b>お題</b>${theme.name}<small>${theme.hint}</small>`;
-    banner.classList.remove('clear');
-  }
   knownCombos = new Set();
   resetCombos();
   updateHud();
@@ -182,9 +153,9 @@ $('cam-reset').addEventListener('click', () => {
   $('cam-reset').classList.add('hidden');
 });
 
-const PICK_HINT = '置いた食材をつまんで置き直せる／トレイへ運ぶと取り除く';
+const PICK_HINT = '置いた食材をつまんで動かせる／トレイへ運ぶと外せる';
 game.onHold = (holding) => {
-  setHint(holding ? 'つまんだ：動かして離すと置き直す（回転もOK）' : PICK_HINT);
+  setHint(holding ? 'つまみ中：動かして離すと置ける（回転もOK）' : PICK_HINT);
   updateHud();
 };
 
@@ -325,8 +296,8 @@ function applyPhase(phase: 'rice' | 'okazu'): void {
   document.querySelector('.bottombar')!.classList.toggle('hidden', rice);
   $('pick').classList.toggle('hidden', rice);
   $('finish').classList.toggle('hidden', rice);
-  if (rice) setHint('アイコンをドラッグして、ごはんの大きさを決めよう');
-  else setHint('下のトレイから食材を選んでね');
+  if (rice) setHint('丸いハンドルをドラッグして、ごはんの形を決めよう');
+  else setHint('下のトレイからおかずを選んでね');
   updateRiceBar();
   updateInsets();
 }
@@ -433,22 +404,20 @@ function updateHud(): void {
   const shares = colorShares(defs);
   for (const col of COLORS) $(`dot-${col}`).classList.toggle('on', shares[col] >= 0.05);
 
-  // 今日のお題のリアルタイム進捗
-  if (theme && game.mode === 'play') {
-    let overflow = 0;
-    for (const p of game.placed) {
-      const pos = p.body.position;
-      if (!game.bento.contains(pos.x, pos.z, 0.3)) continue;
-      if (new THREE.Box3().setFromObject(p.obj).max.y > game.bento.rimY + CONFIG.overflowMargin) {
-        overflow++;
-      }
-    }
-    const prog = theme.progress(defs, overflow);
-    const banner = $('theme-banner');
-    banner.classList.toggle('clear', prog.done);
-    const sm = banner.querySelector('small');
-    if (sm) sm.textContent = prog.text;
+  // 栄養バランス（ごはん・おかず・野菜）のミニゲージ
+  let staple = 0;
+  let main = 0;
+  let veg = 0;
+  for (const d of defs) {
+    if (!d.edible) continue;
+    staple += d.nutri.staple ?? 0;
+    main += d.nutri.main ?? 0;
+    veg += d.nutri.veg ?? 0;
   }
+  const nt = staple + main + veg;
+  $('nut-staple').style.width = nt > 0 ? `${(staple / nt) * 100}%` : '0%';
+  $('nut-main').style.width = nt > 0 ? `${(main / nt) * 100}%` : '0%';
+  $('nut-veg').style.width = nt > 0 ? `${(veg / nt) * 100}%` : '0%';
 
   // コンボが新しく成立したらキューに積んで順番に知らせる
   const counts = new Map<string, number>();
@@ -512,11 +481,11 @@ let dragCancelMode: 'drag' | 'hold' = 'drag';
 game.onPlaceDrag = (state) => {
   const z = $('cancel-zone');
   if (state === 'drag' || state === 'hold') dragCancelMode = state;
-  z.textContent = dragCancelMode === 'hold' ? 'ここで離すと取り除く' : 'ここで離すと取りやめ';
+  z.textContent = dragCancelMode === 'hold' ? 'ここで離すと箱から外す' : 'ここで離すとやめる';
   z.classList.toggle('show', state !== 'none');
   z.classList.toggle('hot', state === 'cancel');
 };
-game.onRemove = () => toast('取り除いた', 1000);
+game.onRemove = () => toast('箱から外しました', 1000);
 
 let lastCount = 0;
 game.onChange = () => {
@@ -536,7 +505,7 @@ $('reset').addEventListener('click', () => {
   if (resetArmed && performance.now() - resetArmed < 2500) {
     resetArmed = 0;
     btn.classList.remove('confirm');
-    btn.querySelector('span')!.textContent = 'リセット';
+    btn.querySelector('span')!.textContent = '全消し';
     game.reset();
     return;
   }
@@ -545,7 +514,7 @@ $('reset').addEventListener('click', () => {
   btn.querySelector('span')!.textContent = 'もう一回';
   setTimeout(() => {
     btn.classList.remove('confirm');
-    btn.querySelector('span')!.textContent = 'リセット';
+    btn.querySelector('span')!.textContent = '全消し';
   }, 2500);
 });
 
@@ -590,7 +559,6 @@ game.onLid = (floating) => {
 
 let cardBlob: Blob | null = null;
 let lastResult: ScoreResult | null = null;
-let themeResult: { name: string; cleared: boolean; date: string } | null = null;
 
 game.onShot = (photo) => {
   sfx.shutter();
@@ -599,15 +567,12 @@ game.onShot = (photo) => {
   lastResult = result;
   const boxDef = BOXES[game.boxIndex];
   void waitFonts().then(() => {
-    const cleared = theme ? theme.judge(result) : false;
-    themeResult = theme ? { name: theme.name, cleared, date: todayLabel() } : null;
     cardBlob = null;
-    showCardAnimated($('card-wrap'), photo, result, boxDef.name, themeResult, (b) => {
+    showCardAnimated($('card-wrap'), photo, result, boxDef.name, (b) => {
       cardBlob = b;
     });
     const prev = save.best[boxDef.id] ?? 0;
     const extra: string[] = [];
-    if (themeResult) extra.push(cleared ? 'お題クリア！' : `お題おしい！（${theme!.hint}）`);
     if (result.combos.length) {
       extra.push(`コンボ：${result.combos.join('・')}`);
       for (const cname of result.combos) {
@@ -627,7 +592,7 @@ game.onShot = (photo) => {
     $('result-extra').textContent = extra.join('　');
     $('tips').innerHTML = result.tips.length
       ? result.tips.map((t) => `<li><b>${t.cat}</b>${t.text}</li>`).join('')
-      : '<li class="perfect">どの項目もほぼ満点！</li>';
+      : '<li class="perfect">どの項目も文句なしの仕上がり！</li>';
     $('result').classList.remove('hidden');
     setTimeout(() => sfx.fanfare(result.total), 1150);
   });
@@ -635,10 +600,7 @@ game.onShot = (photo) => {
 
 function shareText(): string {
   const r = lastResult!;
-  const t = themeResult
-    ? `${themeResult.date}のお題「${themeResult.name}」${themeResult.cleared ? 'クリア！' : 'おしい！'}\n`
-    : '';
-  return `${t}🍱『${r.title}』${r.total}点！\n「${r.comment}」\n${HASHTAG}`;
+  return `🍱『${r.title}』${r.total}点！\n「${r.comment}」\n${HASHTAG}`;
 }
 
 function pageUrl(): string {

@@ -41,7 +41,6 @@ npm run dev
 | `src/measure.ts` | 採点のための計測（はみ出し・こぼれ・詰まり具合） |
 | `src/lid.ts` | 完成時のフタの動き |
 | `src/scoring.ts` | 4 項目の採点、コンボ、通り名、講評、図鑑の一覧 |
-| `src/themes.ts` | 今日のお題 |
 | `src/card.ts` | シェア用カード（1080×1440） |
 | `src/audio.ts` | 効果音の合成 |
 | `src/main.ts` | 画面遷移と UI のつなぎ込み |

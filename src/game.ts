@@ -960,7 +960,9 @@ export class Game {
 
   evaluate(): ScoreInput {
     const r = measureBento(this.world, this.bento, this.allItems);
-    for (const def of this.liveDecoDefs()) r.items.push({ def, state: 'in' });
+    for (const { def, inside } of this.liveDecoEntries()) {
+      r.items.push({ def, state: inside ? 'in' : 'out' });
+    }
     return r;
   }
 
@@ -1149,13 +1151,16 @@ export class Game {
 
   // ---------- 今入っているもの ----------
 
-  /** 今入っている食材（ごはんを含む）とソース・薬味。コンボや色の表示用 */
+  /** 今入っている食材（ごはんを含む）と箱内にかかったソース・薬味。コンボや色の表示用 */
   get liveDefs(): FoodDef[] {
-    return [...this.allItems.map((p) => p.def), ...this.liveDecoDefs()];
+    const decos = this.liveDecoEntries()
+      .filter((d) => d.inside)
+      .map((d) => d.def);
+    return [...this.allItems.map((p) => p.def), ...decos];
   }
 
-  /** 今も見えているソース・薬味（1 回分ずつ） */
-  private liveDecoDefs(): FoodDef[] {
+  /** 今も見えているソース・薬味（箱の内側にかかったかどうかも判定） */
+  private liveDecoEntries(): { def: FoodDef; inside: boolean }[] {
     const attached = (o: THREE.Object3D) => {
       let x: THREE.Object3D | null = o;
       while (x) {
@@ -1164,9 +1169,23 @@ export class Game {
       }
       return false;
     };
-    return this.history
-      .filter((a) => a.kind === 'deco' && a.parts.some((pt) => attached(pt.mesh)))
-      .map((a) => (a as { def: FoodDef }).def);
+    const isInsideParent = (parent: THREE.Object3D): boolean => {
+      if (parent === this.stage.scene) return false;
+      if (parent === this.bento.group || parent === this.riceEd.obj) return true;
+      const p = this.placed.find((q) => q.obj === parent);
+      if (!p) return false;
+      const c = p.body.position;
+      return this.bento.contains(c.x, c.z, 0.3) && c.y > this.bento.floorTop - 0.3;
+    };
+    const out: { def: FoodDef; inside: boolean }[] = [];
+    for (const a of this.history) {
+      if (a.kind !== 'deco') continue;
+      const liveParts = a.parts.filter((pt) => attached(pt.mesh));
+      if (!liveParts.length) continue;
+      const inside = liveParts.some((pt) => isInsideParent(pt.parent));
+      out.push({ def: a.def, inside });
+    }
+    return out;
   }
 
   /** 置いた食材とごはんをまとめたもの（採点・フタの高さ用） */

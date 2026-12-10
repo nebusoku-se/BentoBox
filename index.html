@@ -40,17 +40,13 @@
           <div class="box-info">
             <div id="box-name"></div>
             <div id="box-desc"></div>
+            <div id="box-best"></div>
             <div id="box-dots"></div>
           </div>
           <button id="next-box" class="round-btn" aria-label="次の弁当箱">
             <svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7" /></svg>
           </button>
         </div>
-        <div class="mode-select">
-          <button id="mode-free" class="mode-btn">フリー</button>
-          <button id="mode-theme" class="mode-btn"></button>
-        </div>
-        <div id="theme-preview"></div>
         <button id="start" class="main-btn">この弁当箱でつくる</button>
         <div class="row">
           <button id="open-book" class="sub-btn"></button>
@@ -76,13 +72,13 @@
           </svg>
           <span>進む</span>
         </button>
-        <button id="reset" class="icon-btn" aria-label="やり直し">
+        <button id="reset" class="icon-btn" aria-label="すべて消す">
           <svg viewBox="0 0 24 24">
             <path d="M3 6h18" />
             <path d="M8 6V4h8v2" />
             <path d="M6 6l1 14h10l1-14" />
           </svg>
-          <span>リセット</span>
+          <span>全消し</span>
         </button>
         <button id="hud-sound" class="icon-btn" aria-label="音">
           <svg viewBox="0 0 24 24">
@@ -97,18 +93,18 @@
             <i id="dot-white"></i><i id="dot-brown"></i><i id="dot-yellow"></i><i id="dot-red"></i
             ><i id="dot-green"></i>
           </div>
+          <div id="nut-bar" aria-label="栄養バランス（ごはん・おかず・野菜）">
+            <i id="nut-staple"></i><i id="nut-main"></i><i id="nut-veg"></i>
+          </div>
           <div id="count">0/50</div>
         </div>
         <button id="finish" class="finish-btn">完成！</button>
       </div>
-      <div id="theme-banner" class="hidden"></div>
       <div id="hint"></div>
       <div id="combo"></div>
       <div id="rice-bar" class="rice-bar hidden">
         <div class="rice-title">まずは、ごはんを詰めよう</div>
-        <div class="rice-help">
-          <b>⤡</b> 大きさ・<b>⇕</b> 高さ・<b>✥</b> 移動（アイコンをドラッグ）
-        </div>
+        <div class="rice-help"><b>⤡</b> 広げる・<b>⇕</b> 高さ・<b>✥</b> 動かす（丸をドラッグ）</div>
         <div id="rice-size" class="rice-size"></div>
         <div class="rice-actions">
           <button id="rice-none" class="sub-btn">ごはんなし</button>
@@ -138,7 +134,7 @@
           <div id="tabs"></div>
           <div id="tray"></div>
         </div>
-        <div id="cancel-zone">ここで離すと取りやめ</div>
+        <div id="cancel-zone">ここで離すとやめる</div>
         <div class="tools">
           <button id="rotate" class="tool-btn" aria-label="横回転">
             <svg viewBox="0 0 24 24">

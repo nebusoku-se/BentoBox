@@ -6,6 +6,8 @@ export interface ScoreInput {
   items: { def: FoodDef; state: ItemState }[];
   /** 弁当箱内の充填率 0..1 */
   fill: number;
+  /** 高さのそろい具合 0..1（省略時は 1） */
+  evenness?: number;
 }
 
 export interface ScoreResult {
@@ -39,7 +41,7 @@ const COLOR_NAMES: Record<ColorTag, string> = {
 
 export const COLORS: ColorTag[] = ['white', 'brown', 'yellow', 'red', 'green'];
 
-export const COMBOS: { name: string; hint: string; need: string[][] }[] = [
+export const COMBOS: { name: string; hint: string; need: string[][]; minDistinct?: number }[] = [
   { name: '日の丸コンボ', hint: 'ごはんと赤い定番', need: [RICE_IDS, ['ume']] },
   { name: 'さっぱり揚げ物', hint: '唐揚げに緑の葉を添える', need: [['karaage'], ['lettuce']] },
   { name: '和定食', hint: 'ごはんと焼き魚', need: [RICE_IDS, ['salmon']] },
@@ -120,11 +122,9 @@ export const COMBOS: { name: string; hint: string; need: string[][] }[] = [
   { name: '照り焼きチキン', hint: 'ごはんと照り焼き', need: [RICE_IDS, ['teriyaki']] },
   {
     name: '点心セット',
-    hint: '中華を 2 種',
-    need: [
-      ['gyoza', 'harumaki'],
-      ['shumai', 'gyoza', 'harumaki'],
-    ],
+    hint: '中華点心を 2 種類以上',
+    need: [['shumai', 'gyoza', 'harumaki']],
+    minDistinct: 2,
   },
   {
     name: 'おしょうゆ添え',
@@ -163,7 +163,15 @@ export const COMBOS: { name: string; hint: string; need: string[][] }[] = [
 /** 成立しているコンボ名 */
 export function findCombos(counts: Map<string, number>): string[] {
   const has = (id: string) => (counts.get(id) ?? 0) > 0;
-  return COMBOS.filter((c) => c.need.every((alts) => alts.some(has))).map((c) => c.name);
+  return COMBOS.filter((c) => {
+    if (c.minDistinct) {
+      const ids = new Set(c.need.flat());
+      let hit = 0;
+      for (const id of ids) if (has(id)) hit++;
+      return hit >= c.minDistinct;
+    }
+    return c.need.every((alts) => alts.some(has));
+  }).map((c) => c.name);
 }
 
 /** 現在の食材から、あと1品で成立するコンボのヒントを探す */
@@ -175,6 +183,7 @@ function suggestComboHint(counts: Map<string, number>): string {
   };
   // 既に1つ持っていて、あと1つ足りないコンボを優先
   for (const c of COMBOS) {
+    if (c.minDistinct) continue;
     const missing = c.need.filter((alts) => !alts.some(has));
     const matched = c.need.filter((alts) => alts.some(has));
     if (missing.length === 1 && matched.length >= 1) {
@@ -194,11 +203,54 @@ export function colorShares(defs: FoodDef[]): Record<ColorTag, number> {
   return col;
 }
 
+/** 色合いスコア（0..25）。5色そろえるだけでなく、差し色のバランスも見る */
+export function calcColorScore(shares: Record<ColorTag, number>, count: number): number {
+  if (count <= 0) return 0;
+  const present = COLORS.filter((c) => shares[c] >= 0.05).length;
+  // 5色そろってもベースは 21 点。残りの 4 点は配色バランスで決まる
+  let color = [0, 4, 9, 14, 18, 21][present];
+  const maxShare = Math.max(...COLORS.map((c) => shares[c]));
+  const vivid = shares.red + shares.yellow + shares.green;
+  if (present >= 4) {
+    // 1色に偏りすぎず、赤・黄・緑の差し色がしっかり映えていれば加点
+    const evenBonus = clamp((0.52 - maxShare) / 0.14, 0, 1) * 2;
+    const vividBonus = clamp((vivid - 0.14) / 0.18, 0, 1) * 2;
+    color += evenBonus + vividBonus;
+  }
+  if (maxShare > 0.52) color -= (maxShare - 0.52) * 28;
+  return clamp(color, 0, 25);
+}
+
+const FRIED_IDS = new Set([
+  'karaage',
+  'ebi',
+  'korokke',
+  'fishfry',
+  'chikuwaten',
+  'tonkatsu',
+  'menchi',
+  'nanban',
+  'harumaki',
+]);
+const WA_MAIN = new Set([
+  'salmon',
+  'teriyaki',
+  'shogayaki',
+  'fishfry',
+  'chikuwaten',
+  'satoimo',
+  'ganmo',
+]);
+const YO_MAIN = new Set(['hamburg', 'ebi', 'napolitan', 'curry', 'meatball', 'korokke', 'menchi']);
+const CHU_MAIN = new Set(['shumai', 'gyoza', 'harumaki']);
+
 const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
 
 export function scoreBento(input: ScoreInput): ScoreResult {
   const kept = input.items.filter((i) => i.state !== 'out');
   const edible = kept.filter((i) => i.def.edible);
+  const solids = edible.filter((i) => i.def.category !== 'ソース');
+  const sauces = edible.filter((i) => i.def.category === 'ソース');
   const overflow = input.items.filter((i) => i.state === 'over').length;
   const spilled = input.items.filter((i) => i.state === 'out').length;
   const counts = new Map<string, number>();
@@ -210,44 +262,69 @@ export function scoreBento(input: ScoreInput): ScoreResult {
     for (const k of Object.keys(i.def.nutri) as NutriTag[]) nut[k] += i.def.nutri[k] ?? 0;
   const nt = nut.staple + nut.main + nut.veg;
   let nutrition = 0;
+  const friedCount = solids.filter((i) => FRIED_IDS.has(i.def.id)).length;
+  const mainCount = solids.filter((i) => i.def.category === '主菜').length;
+  const heavyFried = friedCount >= 3 && mainCount > 0 && friedCount / mainCount >= 0.7;
   if (nt > 0) {
     const share = { staple: nut.staple / nt, main: nut.main / nt, veg: nut.veg / nt };
     const dist =
       Math.abs(share.staple - 3 / 7) + Math.abs(share.main - 2 / 7) + Math.abs(share.veg - 2 / 7);
-    nutrition = 25 * (1 - dist / 1.1);
+    nutrition = 25 * (1 - dist / 0.88);
     if (nut.veg === 0) nutrition -= 8;
     if (nut.staple === 0) nutrition -= 8;
     if (nut.main === 0) nutrition -= 5;
-    nutrition *= Math.min(1, edible.length / 4);
+    if (heavyFried) nutrition -= Math.min(5, (friedCount - 2) * 1.5);
+    nutrition *= Math.min(1, solids.length / 4);
   }
   nutrition = clamp(nutrition, 0, 25);
 
-  // ② おいしさ
-  const kinds = new Set(edible.map((i) => i.def.id)).size;
+  // ② おいしさ（品数は 5〜8 種がベスト。闇鍋・ソースかけすぎは減点、まとまりは加点）
+  const solidKinds = new Set(solids.map((i) => i.def.id)).size;
+  const sauceKinds = new Set(sauces.map((i) => i.def.id)).size;
   const combos = findCombos(counts);
-  let taste = Math.min(15, kinds * 2.5) + Math.min(10, combos.length * 3.5);
-  if (edible.length >= 6) {
-    let maxShare = 0;
-    for (const [id, n] of counts)
-      if (id !== 'baran') maxShare = Math.max(maxShare, n / edible.length);
-    if (maxShare > 0.45) taste -= (maxShare - 0.45) * 26;
+  const kindsScore = Math.min(12, solidKinds * 2.4);
+  const comboScore = Math.min(10, combos.length * 3);
+
+  // ジャンルのまとまり（和・洋・中の主菜が3系統すべて混ざると味がケンカする）
+  const hasWa = solids.some((i) => WA_MAIN.has(i.def.id));
+  const hasYo = solids.some((i) => YO_MAIN.has(i.def.id));
+  const hasChu = solids.some((i) => CHU_MAIN.has(i.def.id));
+  const genres = Number(hasWa) + Number(hasYo) + Number(hasChu);
+  let harmony = 0;
+  if (genres === 1 && solidKinds >= 4) harmony = 3;
+  else if (genres === 2 && solidKinds >= 4) harmony = 1.5;
+  else if (genres >= 3) harmony = -3;
+
+  let taste = kindsScore + comboScore + harmony;
+  // 種類を詰め込みすぎると味がごちゃごちゃ
+  const cluttered = solidKinds >= 10;
+  if (cluttered) taste -= Math.min(9, (solidKinds - 9) * 2.2);
+  // ソース・薬味をかけすぎると味が渋滞
+  const sauceOverload = sauceKinds >= 4;
+  if (sauceOverload) taste -= Math.min(8, (sauceKinds - 3) * 2.5);
+  // 同じ食材ばかり
+  let repeatShare = 0;
+  if (solids.length >= 6) {
+    for (const [id, n] of counts) {
+      const def = FOOD_BY_ID.get(id);
+      if (def && def.edible && def.category !== 'ソース') {
+        repeatShare = Math.max(repeatShare, n / solids.length);
+      }
+    }
+    if (repeatShare > 0.45) taste -= (repeatShare - 0.45) * 26;
   }
   taste = clamp(taste, 0, 25);
 
   // ③ 色合い
   const shares = colorShares(kept.map((i) => i.def));
-  let color = 0;
-  if (kept.length > 0) {
-    const present = COLORS.filter((c) => shares[c] >= 0.05).length;
-    color = [0, 4, 9, 15, 20, 25][present];
-    const maxShare = Math.max(...COLORS.map((c) => shares[c]));
-    if (maxShare > 0.55) color -= (maxShare - 0.55) * 25;
-  }
-  color = clamp(color, 0, 25);
+  const color = calcColorScore(shares, kept.length);
 
-  // ④ 詰込み度
+  // ④ 詰込み度（充填率＋高さのそろい具合）
   const f = input.fill;
-  let packing = f < 0.7 ? 25 * Math.pow(f / 0.7, 1.3) : f <= 0.92 ? 25 : 25 - (f - 0.92) * 40;
+  const evenness = input.evenness ?? 1;
+  let packing = f < 0.76 ? 25 * Math.pow(f / 0.76, 1.35) : f <= 0.92 ? 25 : 25 - (f - 0.92) * 45;
+  const unevenPenalty = solids.length >= 4 && evenness < 0.7 ? (0.7 - evenness) * 6 : 0;
+  packing -= unevenPenalty;
   packing -= Math.min(12, overflow * 3);
   packing -= Math.min(10, spilled * 2);
   packing = clamp(packing, 0, 25);
@@ -268,37 +345,45 @@ export function scoreBento(input: ScoreInput): ScoreResult {
     if (nut.veg === 0) t = '野菜がゼロ';
     else if (nut.staple === 0) t = 'ごはんがない';
     else if (nut.main === 0) t = 'おかずがない';
-    else if (edible.length < 4) t = '品数が少ない';
-    else if (sh.staple > 3 / 7 + 0.12) t = 'ごはんが多め';
-    else if (sh.main > 2 / 7 + 0.12) t = 'おかずが多め';
-    else if (sh.veg < 2 / 7 - 0.1) t = '野菜が少なめ';
+    else if (solids.length < 4) t = '品数が少ない';
+    else if (heavyFried) t = '揚げ物ばかりで少し重たいかも';
+    else if (sh.staple > 3 / 7 + 0.1) t = 'ごはんが多め';
+    else if (sh.main > 2 / 7 + 0.1) t = 'おかずが多め';
+    else if (sh.veg < 2 / 7 - 0.08) t = '野菜が少なめ';
     else t = 'ごはん3：おかず2：野菜2 が理想';
     tips.push({ cat: '栄養', text: t });
   }
   if (r.taste < 23 && edible.length > 0) {
-    let maxShare = 0;
-    for (const [id, c] of counts)
-      if (id !== 'baran') maxShare = Math.max(maxShare, c / edible.length);
-    let t = '';
-    if (edible.length >= 6 && maxShare > 0.45) t = '同じ食材ばかりで飽きる';
-    else if (kinds < 6) t = `種類を増やそう（今 ${kinds} 種）`;
+    let t: string;
+    if (sauceOverload) t = `かけるものが多すぎて味が渋滞（${sauceKinds}種）`;
+    else if (cluttered) t = `おかずが多すぎてごちゃごちゃ（${solidKinds}種）`;
+    else if (genres >= 3) t = '和・洋・中が混ざりすぎ。系統をそろえると◎';
+    else if (solids.length >= 6 && repeatShare > 0.45) t = '同じ食材ばかりで飽きるかも';
+    else if (solidKinds < 5) t = `おかずの種類をもう少し増やそう（今 ${solidKinds} 種）`;
     else if (combos.length < 3) t = suggestComboHint(counts);
-    tips.push({ cat: 'おいしさ', text: t || suggestComboHint(counts) });
+    else t = '和・洋・中のまとまりを意識するとさらに◎';
+    tips.push({ cat: 'おいしさ', text: t });
   }
   if (r.color < 23 && kept.length > 0) {
     const missing = COLORS.filter((c) => shares[c] < 0.05);
     const top = COLORS.reduce((a, c) => (shares[c] > shares[a] ? c : a), COLORS[0]);
+    const vivid = shares.red + shares.yellow + shares.green;
     const t = missing.length
       ? `足りない色：${missing.map((c) => COLOR_NAMES[c]).join('・')}`
-      : `${COLOR_NAMES[top]}が多すぎ`;
+      : shares[top] > 0.45
+        ? `${COLOR_NAMES[top]}が多め`
+        : vivid < 0.25
+          ? '赤・黄・緑の差し色をもう少し足そう'
+          : '5色のバランスをあと少し整えよう';
     tips.push({ cat: '色合い', text: t });
   }
   if (r.packing < 23) {
     let t: string;
     if (spilled > 0) t = `箱の外にこぼれた（${spilled}個）`;
     else if (overflow > 0) t = `フチからはみ出し（${overflow}個）`;
-    else if (f < 0.7) t = `すき間が多い（${Math.round(f * 100)}%）。「つまむ」で置き直そう`;
-    else t = '詰め込みすぎ';
+    else if (f < 0.76) t = `すき間が多い（${Math.round(f * 100)}%）。「つまむ」で整えよう`;
+    else if (unevenPenalty >= 1.5) t = '高さがデコボコ。向きや高さをそろえよう';
+    else t = '盛りすぎで少し窮屈そう';
     tips.push({ cat: '詰込み度', text: t });
   }
 
@@ -307,8 +392,11 @@ export function scoreBento(input: ScoreInput): ScoreResult {
     r,
     shares,
     counts,
-    edibleCount: edible.length,
-    kinds,
+    edibleCount: solids.length,
+    kinds: solidKinds,
+    sauceKinds,
+    friedCount,
+    genres,
     overflow,
     spilled,
     fill: f,
@@ -340,6 +428,9 @@ interface NameCtx {
   counts: Map<string, number>;
   edibleCount: number;
   kinds: number;
+  sauceKinds: number;
+  friedCount: number;
+  genres: number;
   overflow: number;
   spilled: number;
   fill: number;
@@ -399,12 +490,30 @@ function nameBento(c: NameCtx): [string, string] {
       pick(['潔い。一点突破の構え。', '好きなものだけ食べる、大人の特権。']),
     ];
   }
+  if (c.sauceKinds >= 4)
+    return [
+      'ソース大渋滞弁当',
+      pick([
+        '味が何重にも渋滞中。口の中が大パニック。',
+        'かけるものが主役。おかずの味が迷子です。',
+      ]),
+    ];
+  if (c.kinds >= 11 || (c.kinds >= 9 && c.genres >= 3))
+    return [
+      '欲張り闇鍋弁当',
+      pick(['あれもこれも詰めすぎ！テーマが迷子です。', '和洋中ぜんぶ入りのカオスなひと箱。']),
+    ];
+  if (c.friedCount >= 5)
+    return [
+      '揚げ物パラダイス弁当',
+      pick(['サクサク天国！胃もたれ覚悟のわんぱく仕様。', 'カロリーは気にするな。茶色は正義だ。']),
+    ];
   if (c.shares.brown >= 0.85)
     return [
       '茶色い暴力弁当',
       pick(['わんぱくすぎる！野菜の存在を忘れている。', '茶色はおいしいの法則を信じ抜いた結果。']),
     ];
-  if (all >= 20)
+  if (all >= 22 && c.total >= 92)
     return [
       '料亭も嫉妬する黄金比弁当',
       pick([
@@ -469,6 +578,9 @@ export const BOOK: { key: string; hint: string }[] = [
   { key: 'がんばった手作り弁当', hint: '総合50点以上' },
   { key: '自由すぎる前衛弁当', hint: '点数は気にしない' },
   { key: '茶色い暴力弁当', hint: 'ほぼ茶色' },
+  { key: '揚げ物パラダイス弁当', hint: '揚げ物をたっぷり' },
+  { key: '欲張り闇鍋弁当', hint: 'いろんなおかずを詰めすぎ' },
+  { key: 'ソース大渋滞弁当', hint: 'かけるものを何種類も' },
   { key: '草食系ヘルシー弁当', hint: 'ほぼ緑' },
   { key: '炭水化物の要塞', hint: 'ごはんだらけ' },
   { key: '日の丸弁当', hint: '白と赤だけ' },

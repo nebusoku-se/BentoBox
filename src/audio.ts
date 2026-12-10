@@ -4,6 +4,36 @@ let ctx: AudioContext | null = null;
 let master: GainNode | null = null;
 let noiseBuf: AudioBuffer | null = null;
 let enabled = true;
+let bgmTimer = 0;
+let bgmStep = 0;
+
+// ほのぼのした木琴風ループ（Cメジャー、0 は休符）
+const BGM_MELODY = [
+  523.25, 0, 659.25, 0, 783.99, 659.25, 587.33, 0, 440.0, 0, 523.25, 0, 659.25, 587.33, 523.25, 0,
+  698.46, 0, 659.25, 587.33, 523.25, 0, 440.0, 0, 587.33, 0, 523.25, 440.0, 392.0, 0, 0, 0,
+];
+const BGM_BASS = [
+  261.63, 0, 0, 0, 196.0, 0, 0, 0, 220.0, 0, 0, 0, 196.0, 0, 0, 0, 174.61, 0, 0, 0, 261.63, 0, 0, 0,
+  146.83, 0, 0, 0, 196.0, 0, 0, 0,
+];
+
+function startBgm(): void {
+  if (bgmTimer) return;
+  bgmTimer = window.setInterval(() => {
+    if (!enabled || !ctx || !master || ctx.state !== 'running' || document.hidden) return;
+    const t = ctx.currentTime + 0.02;
+    const mel = BGM_MELODY[bgmStep % BGM_MELODY.length];
+    const bass = BGM_BASS[bgmStep % BGM_BASS.length];
+    bgmStep = (bgmStep + 1) % BGM_MELODY.length;
+    if (mel > 0) {
+      tone('sine', mel, mel, t, 0.34, 0.045, 0.012);
+      tone('triangle', mel * 2, mel * 2, t, 0.14, 0.012, 0.008);
+    }
+    if (bass > 0) {
+      tone('triangle', bass, bass, t, 0.55, 0.032, 0.02);
+    }
+  }, 275);
+}
 
 export function initAudio(): void {
   if (ctx) {
@@ -24,6 +54,7 @@ export function initAudio(): void {
   noiseBuf = ctx.createBuffer(1, ctx.sampleRate * 0.5, ctx.sampleRate);
   const d = noiseBuf.getChannelData(0);
   for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+  startBgm();
 }
 
 export function setSound(on: boolean): void {

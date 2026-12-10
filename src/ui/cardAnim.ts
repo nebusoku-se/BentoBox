@@ -9,10 +9,9 @@ export function showCardAnimated(
   photo: HTMLCanvasElement,
   result: ScoreResult,
   boxName: string,
-  theme: { name: string; cleared: boolean; date: string } | null,
   onBlob: (jpeg: Blob | null) => void,
 ): void {
-  const card = buildCard(photo, result, boxName, theme, { bars: 0, label: 0 });
+  const card = buildCard(photo, result, boxName, { bars: 0, label: 0 });
   wrap.innerHTML = '';
   wrap.appendChild(card);
   const t0 = performance.now();
@@ -22,7 +21,7 @@ export function showCardAnimated(
     const t = (performance.now() - t0) / 1000;
     const bars = Math.min(1, Math.max(0, (t - 0.25) / 0.7));
     const label = Math.min(1, Math.max(0, (t - 1.05) / 0.16));
-    buildCard(photo, result, boxName, theme, {
+    buildCard(photo, result, boxName, {
       bars: 1 - Math.pow(1 - bars, 3),
       label,
       canvas: card,

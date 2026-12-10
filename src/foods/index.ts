@@ -100,5 +100,5 @@ export function variantOf(def: FoodDef, i: number): FoodDef {
 
 export const FOOD_BY_ID = new Map(FOODS.map((f) => [f.id, f]));
 
-/** ごはん類の id（コンボやお題の判定用） */
+/** ごはん類の id（コンボの判定用） */
 export const RICE_IDS = ['rice', 'onigiri', 'tawara'];
