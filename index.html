@@ -51,6 +51,7 @@
         <div class="row">
           <button id="open-book" class="sub-btn"></button>
           <button id="sound" class="sub-btn"></button>
+          <button id="bgm" class="sub-btn"></button>
         </div>
       </div>
     </div>
@@ -80,13 +81,22 @@
           </svg>
           <span>全消し</span>
         </button>
-        <button id="hud-sound" class="icon-btn" aria-label="音">
+        <button id="hud-sound" class="icon-btn" aria-label="効果音">
           <svg viewBox="0 0 24 24">
             <path d="M4 9h4l5-4v14l-5-4H4z" />
             <path class="wave" d="M16 9a4 4 0 0 1 0 6" />
             <path class="mute" d="M16 9l5 6M21 9l-5 6" />
           </svg>
-          <span>音</span>
+          <span>効果音</span>
+        </button>
+        <button id="hud-bgm" class="icon-btn" aria-label="BGM">
+          <svg viewBox="0 0 24 24">
+            <path d="M9 18V6l10-2v12" />
+            <circle cx="6.5" cy="18" r="2.5" />
+            <circle cx="16.5" cy="16" r="2.5" />
+            <path class="mute" d="M4 4l16 16" />
+          </svg>
+          <span>BGM</span>
         </button>
         <div id="status">
           <div id="dots">

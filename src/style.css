@@ -801,7 +801,10 @@ button:focus:not(:focus-visible) {
 /* ---------- 図鑑 ---------- */
 
 .title-panel .row > button {
-  flex: 1;
+  flex: 1 1 auto;
+  white-space: nowrap;
+  padding-left: 8px;
+  padding-right: 8px;
 }
 
 #book {
@@ -899,12 +902,18 @@ button:focus:not(:focus-visible) {
   opacity: 0.45;
 }
 
-#hud-sound .mute {
+#hud-sound .mute,
+#hud-bgm .mute {
   display: none;
 }
 
-#hud-sound.muted .mute {
+#hud-sound.muted .mute,
+#hud-bgm.muted .mute {
   display: inline;
+}
+
+#hud-bgm.muted {
+  opacity: 0.6;
 }
 
 #hud-sound.muted .wave {

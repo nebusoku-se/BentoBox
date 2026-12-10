@@ -2,8 +2,12 @@
 
 let ctx: AudioContext | null = null;
 let master: GainNode | null = null;
+/** 効果音と BGM は別々の音量つまみを通す（別々に消せるように） */
+let sfxBus: GainNode | null = null;
+let bgmBus: GainNode | null = null;
 let noiseBuf: AudioBuffer | null = null;
 let enabled = true;
+let bgmOn = true;
 let bgmTimer = 0;
 let bgmStep = 0;
 
@@ -20,17 +24,17 @@ const BGM_BASS = [
 function startBgm(): void {
   if (bgmTimer) return;
   bgmTimer = window.setInterval(() => {
-    if (!enabled || !ctx || !master || ctx.state !== 'running' || document.hidden) return;
+    if (!bgmOn || !ctx || !bgmBus || ctx.state !== 'running' || document.hidden) return;
     const t = ctx.currentTime + 0.02;
     const mel = BGM_MELODY[bgmStep % BGM_MELODY.length];
     const bass = BGM_BASS[bgmStep % BGM_BASS.length];
     bgmStep = (bgmStep + 1) % BGM_MELODY.length;
     if (mel > 0) {
-      tone('sine', mel, mel, t, 0.34, 0.045, 0.012);
-      tone('triangle', mel * 2, mel * 2, t, 0.14, 0.012, 0.008);
+      tone('sine', mel, mel, t, 0.34, 0.045, 0.012, bgmBus);
+      tone('triangle', mel * 2, mel * 2, t, 0.14, 0.012, 0.008, bgmBus);
     }
     if (bass > 0) {
-      tone('triangle', bass, bass, t, 0.55, 0.032, 0.02);
+      tone('triangle', bass, bass, t, 0.55, 0.032, 0.02, bgmBus);
     }
   }, 275);
 }
@@ -49,21 +53,34 @@ export function initAudio(): void {
   comp.threshold.value = -14;
   comp.ratio.value = 6;
   master = ctx.createGain();
-  master.gain.value = enabled ? 0.8 : 0;
+  master.gain.value = 0.8;
   master.connect(comp).connect(ctx.destination);
+  sfxBus = ctx.createGain();
+  sfxBus.gain.value = enabled ? 1 : 0;
+  sfxBus.connect(master);
+  bgmBus = ctx.createGain();
+  bgmBus.gain.value = bgmOn ? 1 : 0;
+  bgmBus.connect(master);
   noiseBuf = ctx.createBuffer(1, ctx.sampleRate * 0.5, ctx.sampleRate);
   const d = noiseBuf.getChannelData(0);
   for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
   startBgm();
 }
 
+/** 効果音のオン・オフ */
 export function setSound(on: boolean): void {
   enabled = on;
-  if (master && ctx) master.gain.setTargetAtTime(on ? 0.8 : 0, ctx.currentTime, 0.02);
+  if (sfxBus && ctx) sfxBus.gain.setTargetAtTime(on ? 1 : 0, ctx.currentTime, 0.02);
+}
+
+/** BGM のオン・オフ（消すと、鳴っている音もすっと消える） */
+export function setBgm(on: boolean): void {
+  bgmOn = on;
+  if (bgmBus && ctx) bgmBus.gain.setTargetAtTime(on ? 1 : 0, ctx.currentTime, 0.05);
 }
 
 function ready(): AudioContext | null {
-  return enabled && ctx && master ? ctx : null;
+  return enabled && ctx && sfxBus ? ctx : null;
 }
 
 function tone(
@@ -74,6 +91,7 @@ function tone(
   dur: number,
   vol: number,
   attack = 0.004,
+  bus: GainNode | null = sfxBus,
 ): void {
   const c = ctx!;
   const o = c.createOscillator();
@@ -84,7 +102,7 @@ function tone(
   g.gain.setValueAtTime(0.0001, t);
   g.gain.exponentialRampToValueAtTime(vol, t + attack);
   g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-  o.connect(g).connect(master!);
+  o.connect(g).connect(bus!);
   o.start(t);
   o.stop(t + dur + 0.02);
 }
@@ -100,7 +118,7 @@ function noise(t: number, dur: number, vol: number, type: BiquadFilterType, freq
   const g = c.createGain();
   g.gain.setValueAtTime(vol, t);
   g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-  s.connect(f).connect(g).connect(master!);
+  s.connect(f).connect(g).connect(sfxBus!);
   s.start(t, Math.random() * 0.3);
   s.stop(t + dur + 0.02);
 }

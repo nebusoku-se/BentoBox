@@ -23,6 +23,7 @@ const game = new Game(canvas);
 // ---------- 共通 ----------
 
 sfx.setSound(save.sound);
+sfx.setBgm(save.bgm);
 let isMouse = false;
 document.addEventListener(
   'pointerdown',
@@ -78,8 +79,10 @@ function showBox(): void {
 }
 
 function soundLabel(): void {
-  $('sound').textContent = save.sound ? '音：ON' : '音：OFF';
+  $('sound').textContent = save.sound ? '効果音：ON' : '効果音：OFF';
+  $('bgm').textContent = save.bgm ? 'BGM：ON' : 'BGM：OFF';
   $('hud-sound').classList.toggle('muted', !save.sound);
+  $('hud-bgm').classList.toggle('muted', !save.bgm);
 }
 function toggleSound(): void {
   save.sound = !save.sound;
@@ -91,6 +94,16 @@ function toggleSound(): void {
 }
 $('hud-sound').addEventListener('click', toggleSound);
 $('sound').addEventListener('click', toggleSound);
+function toggleBgm(): void {
+  save.bgm = !save.bgm;
+  persist();
+  sfx.initAudio();
+  sfx.setBgm(save.bgm);
+  soundLabel();
+  sfx.click();
+}
+$('hud-bgm').addEventListener('click', toggleBgm);
+$('bgm').addEventListener('click', toggleBgm);
 
 $('prev-box').addEventListener('click', () => {
   game.setBox(game.boxIndex - 1);
