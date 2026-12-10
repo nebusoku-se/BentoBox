@@ -10,7 +10,7 @@ import { waitFonts } from './fontwait';
 import * as sfx from './audio';
 import { persist, save } from './store';
 import { CONFIG } from './config';
-import { $, replayClass, toast } from './ui/dom';
+import { $, hideToast, replayClass, toast } from './ui/dom';
 import { downloadBlob } from './ui/share';
 import { initBook, refreshBookLabel } from './ui/book';
 import { showCardAnimated } from './ui/cardAnim';
@@ -72,7 +72,7 @@ function showBox(): void {
   $('box-name').textContent = def.name;
   $('box-desc').textContent = def.desc;
   const best = save.best[def.id] ?? 0;
-  $('box-best').textContent = best > 0 ? `ベスト：${best}点` : '';
+  $('box-best').textContent = best > 0 ? `この箱のベスト：${best}点` : '';
   $('box-dots').innerHTML = BOXES.map(
     (_, i) => `<i class="${i === game.boxIndex ? 'on' : ''}"></i>`,
   ).join('');
@@ -151,6 +151,38 @@ function toTitle(): void {
 const tray = $('tray');
 const foodBtns = new Map<string, HTMLButtonElement>();
 
+// PC マウスでのトレイ横スクロール（ホイール上下＋ドラッグ対応）
+tray.addEventListener(
+  'wheel',
+  (e) => {
+    if (Math.abs(e.deltaY) >= Math.abs(e.deltaX)) {
+      tray.scrollLeft += e.deltaY;
+      e.preventDefault();
+    }
+  },
+  { passive: false },
+);
+let trayDrag: { x: number; left: number; moved: boolean } | null = null;
+tray.addEventListener('pointerdown', (e) => {
+  if (e.pointerType !== 'mouse' || e.button !== 0) return;
+  trayDrag = { x: e.clientX, left: tray.scrollLeft, moved: false };
+});
+window.addEventListener('pointermove', (e) => {
+  if (!trayDrag) return;
+  const dx = e.clientX - trayDrag.x;
+  if (!trayDrag.moved && Math.abs(dx) > 6) trayDrag.moved = true;
+  if (trayDrag.moved) tray.scrollLeft = trayDrag.left - dx;
+});
+window.addEventListener('pointerup', () => {
+  if (trayDrag?.moved) {
+    // ドラッグ直後の誤クリックを防ぐ
+    const block = (ev: MouseEvent) => ev.stopPropagation();
+    tray.addEventListener('click', block, { capture: true, once: true });
+    setTimeout(() => tray.removeEventListener('click', block, { capture: true }), 0);
+  }
+  trayDrag = null;
+});
+
 // つまむ（置いた食材を置き直す）・視点リセット
 const pickBtn = $<HTMLButtonElement>('pick');
 pickBtn.addEventListener('click', () => {
@@ -166,7 +198,7 @@ $('cam-reset').addEventListener('click', () => {
   $('cam-reset').classList.add('hidden');
 });
 
-const PICK_HINT = '置いた食材をつまんで動かせる／トレイへ運ぶと外せる';
+const PICK_HINT = 'つまむ：置いた食材を動かす／トレイへ運ぶと外せる';
 game.onHold = (holding) => {
   setHint(holding ? 'つまみ中：動かして離すと置ける（回転もOK）' : PICK_HINT);
   updateHud();
@@ -301,6 +333,13 @@ function updateRiceBar(): void {
     ? `横 ${sz.x.toFixed(1)} × 奥 ${sz.z.toFixed(1)} × 高さ ${sz.h.toFixed(1)} cm`
     : 'ごはんなし';
   $('rice-none').textContent = sz ? 'ごはんなし' : 'ごはんを入れる';
+  if (game.phase === 'rice') {
+    setHint(
+      sz
+        ? '丸いハンドルをドラッグして、ごはんの形を決めよう'
+        : 'ごはんなしで詰めます。入れるなら「ごはんを入れる」',
+    );
+  }
 }
 
 function applyPhase(phase: 'rice' | 'okazu'): void {
@@ -309,8 +348,7 @@ function applyPhase(phase: 'rice' | 'okazu'): void {
   document.querySelector('.bottombar')!.classList.toggle('hidden', rice);
   $('pick').classList.toggle('hidden', rice);
   $('finish').classList.toggle('hidden', rice);
-  if (rice) setHint('丸いハンドルをドラッグして、ごはんの形を決めよう');
-  else setHint('下のトレイからおかずを選んでね');
+  if (!rice) setHint('下のトレイからおかずを選んで、箱をタップして置こう');
   updateRiceBar();
   updateInsets();
 }
@@ -327,10 +365,7 @@ $('rice-next').addEventListener('click', () => {
 $('rice-none').addEventListener('click', () => {
   sfx.click();
   if (game.rice) game.clearRice();
-  else {
-    const b = game.bento.bounds;
-    game.setRice({ x0: b.minX, x1: (b.minX + b.maxX) / 2, z0: b.minZ, z1: b.maxZ, h: 2.5 });
-  }
+  else game.setRice(game.defaultRice());
 });
 
 // 見た目・大きさの選択（食材ごとに、前に選んだものを覚えておく）
@@ -371,7 +406,10 @@ function showVariants(def: FoodDef | null): void {
 }
 
 function selectFood(def: FoodDef | null): void {
+  const prevId = game.selected?.id;
   game.select(def);
+  // 別の食材に持ちかえたら、回転は 0° から（見た目・大きさの切り替えでは残す）
+  if (def && def.id !== prevId) game.resetRotation();
   for (const [id, b] of foodBtns) b.classList.toggle('on', id === def?.id);
   showVariants(def);
   if (def?.category === 'ソース') {
@@ -508,27 +546,38 @@ game.onChange = () => {
   updateHud();
 };
 
+// 色の丸と栄養ゲージの意味（狭い画面ではラベルを省いているので、タップで説明）
+$('status').addEventListener('click', () => {
+  toast('丸は彩り（入っている色）、線は栄養のバランス', 2400);
+});
+
 $('undo').addEventListener('click', () => game.undo());
 $('redo').addEventListener('click', () => game.redo());
 
-let resetArmed = 0;
+// 全消し：1回目で「本当に消す？」に変わり、5秒のうちにもう一度押すと消す（「戻す」で元に戻せる）
+const RESET_WINDOW = 5000;
+let resetTimer = 0;
+function disarmReset(): void {
+  if (resetTimer) hideToast();
+  clearTimeout(resetTimer);
+  resetTimer = 0;
+  const btn = $('reset');
+  btn.classList.remove('confirm');
+  btn.querySelector('span')!.textContent = '全消し';
+}
 $('reset').addEventListener('click', () => {
   const btn = $('reset');
-  if (game.placed.length === 0) return;
-  if (resetArmed && performance.now() - resetArmed < 2500) {
-    resetArmed = 0;
-    btn.classList.remove('confirm');
-    btn.querySelector('span')!.textContent = '全消し';
+  if (resetTimer) {
+    disarmReset();
     game.reset();
+    toast('全部外しました（「戻す」で元に戻せます）', 1800);
     return;
   }
-  resetArmed = performance.now();
+  if (game.placed.length === 0 && !game.canUndo) return;
   btn.classList.add('confirm');
-  btn.querySelector('span')!.textContent = 'もう一回';
-  setTimeout(() => {
-    btn.classList.remove('confirm');
-    btn.querySelector('span')!.textContent = '全消し';
-  }, 2500);
+  btn.querySelector('span')!.textContent = 'もう一度';
+  toast('もう一度押すと、全部外します', RESET_WINDOW);
+  resetTimer = window.setTimeout(disarmReset, RESET_WINDOW);
 });
 
 $('rotate').addEventListener('click', () => {
@@ -556,9 +605,17 @@ window.addEventListener('keydown', (e) => {
   }
 });
 
+/** 完成した時に持っていた食材（「つづきを詰める」で持ち直す） */
+let selBeforeFinish: FoodDef | null = null;
 function finish(): void {
+  const sel = game.selected;
   selectFood(null);
-  if (!game.finish()) return;
+  if (!game.finish()) {
+    selectFood(sel);
+    return;
+  }
+  selBeforeFinish = sel;
+  resetCombos();
   for (const b of foodBtns.values()) b.classList.remove('on');
   $('hud').classList.add('hidden');
   updateInsets();
@@ -627,7 +684,10 @@ async function getBlob(): Promise<Blob | null> {
 
 $('save').addEventListener('click', async () => {
   const b = await getBlob();
-  if (b) downloadBlob(b, `bento-${Date.now()}.jpg`);
+  if (b) {
+    downloadBlob(b, `bento-${Date.now()}.jpg`);
+    toast('画像を保存しました', 1400);
+  } else toast('画像の準備ができていません。少し待ってからもう一度', 1800);
 });
 
 $('post-x').addEventListener('click', () => {
@@ -640,6 +700,8 @@ $('again').addEventListener('click', () => {
   $('hud').classList.remove('hidden');
   game.resumePlay();
   updateInsets();
+  if (selBeforeFinish) selectFood(selBeforeFinish);
+  else setHint(PICK_HINT);
   updateHud();
 });
 

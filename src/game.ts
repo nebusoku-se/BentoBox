@@ -16,9 +16,23 @@ import { Fx } from './fx';
 import { pressUnder } from './press';
 
 /** 戻す・進むの単位 */
-type Move = { kind: 'move'; p: Placed; pos: CANNON.Vec3; quat: CANNON.Quaternion };
+/** 置いた食材ひとつの位置と向き */
+type Pose = { p: Placed; pos: CANNON.Vec3; quat: CANNON.Quaternion };
+/** others：置く・置き直す直前の、ほかの食材の位置（戻すとき、はじかれた食材も元へ戻す） */
+type Move = {
+  kind: 'move';
+  p: Placed;
+  pos: CANNON.Vec3;
+  quat: CANNON.Quaternion;
+  others: Pose[];
+};
+/** 全消し：消す前の食材とソース・履歴をまるごと持っておき、「戻す」で元に戻す */
+type Wipe = { kind: 'reset'; placed: Placed[]; poses: Pose[]; history: Action[] };
 type Action =
-  { kind: 'food'; p: Placed } | { kind: 'deco'; def: FoodDef; parts: DecoPart[] } | Move;
+  | { kind: 'food'; p: Placed; others: Pose[] }
+  | { kind: 'deco'; def: FoodDef; parts: DecoPart[] }
+  | Move
+  | Wipe;
 type RedoItem =
   | {
       kind: 'food';
@@ -27,9 +41,11 @@ type RedoItem =
       obj: THREE.Object3D;
       pos: CANNON.Vec3;
       quat: CANNON.Quaternion;
+      others: Pose[];
     }
   | { kind: 'deco'; def: FoodDef; parts: DecoPart[] }
-  | Move;
+  | Move
+  | { kind: 'reset' };
 
 export type Mode = 'title' | 'play' | 'shoot' | 'result';
 
@@ -64,6 +80,9 @@ export class Game {
   /** 視点を回すドラッグが始まった／終わった */
   onCamDrag: ((active: boolean) => void) | null = null;
   private lidAnim: LidAnim | null = null;
+  /** タイトルの見本弁当をテンポよく1つずつ落とすためのキュー */
+  private sampleQueue: { def: FoodDef; x: number; z: number; yaw: number }[] = [];
+  private sampleTimer = 0;
   /** ここで指を離すと置くのをやめる領域（画面座標） */
   cancelRect: (() => DOMRect | null) | null = null;
   /** 配置・つまんだ食材のドラッグの状態が変わったとき */
@@ -229,9 +248,8 @@ export class Game {
     this.physicsOn = true;
     this.clearFoods();
     this.clearRice();
-    // 最初は左半分にごはんを敷いた状態から
-    const b = this.bento.bounds;
-    this.setRice({ x0: b.minX, x1: (b.minX + b.maxX) / 2, z0: b.minZ, z1: b.maxZ, h: 2.5 });
+    // 最初は左半分（仕切りのある箱は左手前の1マス）にごはんを敷いた状態から
+    this.setRice(this.defaultRice());
     this.setPhase('rice');
     // タイトルで回っていたカメラを近い向きから戻す
     this.cam.yaw = Math.atan2(Math.sin(this.cam.yaw), Math.cos(this.cam.yaw));
@@ -251,41 +269,112 @@ export class Game {
     this.fillSample();
   }
 
-  /** タイトル用の見本弁当（箱の大きさに合わせて並べる） */
+  /** タイトル用の見本弁当（箱の形に合わせてきれいに並べ、テンポよくポンポン落とす） */
   fillSample(): void {
     this.clearFoods();
     this.clearRice();
-    const { minX, maxX, minZ, maxZ } = this.bento.bounds;
-    const hx = Math.max(-minX, maxX);
-    const hz = Math.max(-minZ, maxZ);
-    const plan: [string, number, number, number][] = [
-      ['lettuce', 0.42, -0.5, 0],
-      ['rice', -0.5, -0.3, 0],
-      ['ume', -0.5, -0.3, 0],
-      ['tamago', -0.62, 0.55, 2],
-      ['tamago', -0.3, 0.55, 2],
-      ['karaage', 0.3, -0.5, 0],
-      ['karaage', 0.62, -0.42, 3],
-      ['broccoli', 0.3, 0.5, 0],
-      ['tomato', 0.68, 0.35, 0],
-      ['tako', 0.48, 0.12, 1],
-    ];
-    for (const [id, u, v, yaw] of plan) {
-      const def = FOOD_BY_ID.get(id);
-      if (!def) continue;
-      let x = u * hx * 0.85;
-      let z = v * hz * 0.85;
-      for (let i = 0; i < 6 && !this.bento.contains(x, z, -1); i++) {
-        x *= 0.85;
-        z *= 0.85;
-      }
-      if (id === 'rice') {
-        const b = this.bento.bounds;
-        this.setRice({ x0: b.minX, x1: (b.minX + b.maxX) / 2, z0: b.minZ, z1: b.maxZ, h: 2.5 });
-        continue;
-      }
-      this.dropAt(def, x, z, yaw);
+    this.sampleQueue = [];
+    this.sampleTimer = 0.08;
+    const b = this.bento.bounds;
+    const id = this.bento.def.id;
+    const hx = Math.max(-b.minX, b.maxX);
+    const hz = Math.max(-b.minZ, b.maxZ);
+
+    // ごはんを敷く（松花堂は左下1マス、それ以外は左半分）
+    if (id === 'shokado') {
+      this.setRice({ x0: b.minX, x1: -0.25, z0: 0.25, z1: b.maxZ, h: 2.5 });
+    } else {
+      this.setRice({ x0: b.minX, x1: -0.4, z0: b.minZ, z1: b.maxZ, h: 2.5 });
     }
+
+    // 弁当箱ごとの重ならない見本配置 [食材id, x, z, yawStep]
+    const plan: [string, number, number, number][] =
+      id === 'shokado'
+        ? [
+            // 左下：ごはん＋梅干し
+            ['ume', -3.6, 3.6, 0],
+            // 左上：焼き鮭＋卵焼き
+            ['salmon', -3.8, -4.6, 0],
+            ['tamago', -3.6, -1.8, 2],
+            // 右上：唐揚げ2個＋ブロッコリー
+            ['karaage', 2.4, -4.8, 1],
+            ['karaage', 5.0, -4.2, 3],
+            ['broccoli', 3.6, -1.8, 0],
+            // 右下：タコさん＋プチトマト2個
+            ['tako', 2.6, 3.6, 1],
+            ['tomato', 5.2, 2.4, 0],
+            ['tomato', 5.2, 4.8, 0],
+          ]
+        : id === 'wappa'
+          ? [
+              ['ume', -3.2, 0, 0],
+              ['karaage', 2.4, -3.0, 1],
+              ['karaage', 4.4, -1.2, 3],
+              ['tamago', 1.6, 1.4, 2],
+              ['broccoli', 4.0, 1.8, 0],
+              ['tomato', 2.0, 4.0, 0],
+              ['tako', 0.8, -4.2, 1],
+            ]
+          : id === 'alumi'
+            ? [
+                ['ume', -4.2, 0, 0],
+                ['tamago', 1.2, -1.8, 2],
+                ['karaage', 4.2, -1.8, 1],
+                ['broccoli', 1.4, 1.8, 0],
+                ['tako', 4.4, 1.6, 1],
+                ['tomato', 6.8, 0, 0],
+              ]
+            : [
+                // 定番パステル長方形
+                ['ume', -4.4, 0, 0],
+                ['karaage', 2.0, -2.8, 1],
+                ['karaage', 5.2, -2.6, 3],
+                ['tamago', 1.8, 2.6, 2],
+                ['broccoli', 4.8, 2.6, 0],
+                ['tomato', 6.8, 0.2, 0],
+                ['tako', 3.8, 0.1, 1],
+              ];
+
+    for (const [foodId, rawX, rawZ, yaw] of plan) {
+      const def = FOOD_BY_ID.get(foodId);
+      if (!def) continue;
+      let x = THREE.MathUtils.clamp(rawX, -hx * 0.85, hx * 0.85);
+      let z = THREE.MathUtils.clamp(rawZ, -hz * 0.85, hz * 0.85);
+      for (let i = 0; i < 6 && !this.bento.contains(x, z, -0.8); i++) {
+        x *= 0.88;
+        z *= 0.88;
+      }
+      this.sampleQueue.push({ def, x, z, yaw });
+    }
+  }
+
+  /** 見本弁当用に、着地位置の少し上からキビキビ落とす */
+  private placeSampleItem(def: FoodDef, x: number, z: number, yawStep: number): void {
+    const obj = def.build();
+    const q = new THREE.Quaternion().setFromAxisAngle(
+      new THREE.Vector3(0, 1, 0),
+      yawStep * CONFIG.rotateStep,
+    );
+    obj.quaternion.copy(q);
+    obj.updateMatrixWorld(true);
+    const bb = new THREE.Box3().setFromObject(obj);
+    const hx = Math.max(-bb.min.x, bb.max.x) * 0.7;
+    const hz = Math.max(-bb.min.z, bb.max.z) * 0.7;
+    let top = this.bento.floorTop;
+    for (const sx of [-1, 0, 1]) {
+      for (const sz of [-1, 0, 1]) {
+        top = Math.max(top, this.surfaceY(x + sx * hx, z + sz * hz));
+      }
+    }
+    const y = top - bb.min.y + 4.5;
+    const body = makeBody(def, this.foodMat);
+    body.position.set(x, y, z);
+    body.quaternion.set(q.x, q.y, q.z, q.w);
+    body.velocity.set(0, -18, 0);
+    this.world.addBody(body);
+    obj.position.set(x, y, z);
+    this.stage.scene.add(obj);
+    this.placed.push(placedOf(def, obj, body));
   }
 
   resumePlay(): void {
@@ -368,6 +457,13 @@ export class Game {
     return Math.round((this.pitchStep * CONFIG.rotateStep * 180) / Math.PI);
   }
 
+  /** 回転を 0° に戻す（別の食材を選んだとき） */
+  resetRotation(): void {
+    this.yawStep = 0;
+    this.pitchStep = 0;
+    this.refreshGhost();
+  }
+
   /** 横回転：縦軸まわりに 45° */
   rotate(): void {
     this.yawStep = (this.yawStep + 1) % 8;
@@ -412,12 +508,39 @@ export class Game {
     return this.redoStack.length > 0;
   }
 
+  /** p 以外の置いた食材の、いまの位置と向き */
+  private posesExcept(p: Placed | null): Pose[] {
+    return this.placed
+      .filter((q) => q !== p)
+      .map((q) => ({ p: q, pos: q.body.position.clone(), quat: q.body.quaternion.clone() }));
+  }
+
+  /** 記録した位置へ戻す（もう箱にない食材は飛ばす） */
+  private applyPoses(poses: Pose[]): void {
+    for (const { p, pos, quat } of poses) {
+      if (!this.placed.includes(p)) continue;
+      const b = p.body;
+      b.position.copy(pos);
+      b.quaternion.copy(quat);
+      b.velocity.setZero();
+      b.angularVelocity.setZero();
+      p.obj.position.set(pos.x, pos.y, pos.z);
+      p.obj.quaternion.set(quat.x, quat.y, quat.z, quat.w);
+    }
+  }
+
   undo(): void {
     this.putBack();
     const a = this.history.pop();
     if (!a) return;
-    if (a.kind === 'move') {
-      this.redoStack.push(this.swapMove(a));
+    if (a.kind === 'reset') {
+      this.restoreWipe(a);
+      this.redoStack.push({ kind: 'reset' });
+    } else if (a.kind === 'move') {
+      const after = this.posesExcept(a.p);
+      const back = this.swapMove(a);
+      this.applyPoses(a.others);
+      this.redoStack.push({ ...back, others: after });
     } else if (a.kind === 'food') {
       const i = this.placed.indexOf(a.p);
       if (i >= 0) this.placed.splice(i, 1);
@@ -428,8 +551,10 @@ export class Game {
         obj: a.p.obj,
         pos: a.p.body.position.clone(),
         quat: a.p.body.quaternion.clone(),
+        others: this.posesExcept(a.p),
       });
       this.removePlaced(a.p);
+      this.applyPoses(a.others);
       this.wakeAll();
     } else {
       for (const pt of a.parts) pt.parent.remove(pt.mesh);
@@ -444,9 +569,14 @@ export class Game {
     this.putBack();
     const r = this.redoStack.pop();
     if (!r) return;
-    if (r.kind === 'move') {
+    if (r.kind === 'reset') {
+      this.wipe();
+    } else if (r.kind === 'move') {
       if (!this.placed.includes(r.p)) return;
-      this.history.push(this.swapMove(r));
+      const before = this.posesExcept(r.p);
+      const back = this.swapMove(r);
+      this.applyPoses(r.others);
+      this.history.push({ ...back, others: before });
     } else if (r.kind === 'food') {
       if (this.full) {
         this.redoStack.push(r);
@@ -459,10 +589,16 @@ export class Game {
       r.obj.position.set(r.pos.x, r.pos.y, r.pos.z);
       r.obj.quaternion.set(r.quat.x, r.quat.y, r.quat.z, r.quat.w);
       this.stage.scene.add(r.obj);
+      const before = this.posesExcept(null);
+      this.applyPoses(r.others);
       const np = this.addPlaced(r.def, r.obj, body);
-      this.history.push({ kind: 'food', p: np });
+      this.history.push({ kind: 'food', p: np, others: before });
       // 置き直しの「進む」は、新しく作り直した方を動かす
-      for (const m of this.redoStack) if (m.kind === 'move' && m.p === r.p) m.p = np;
+      for (const m of this.redoStack) {
+        if (m.kind === 'move' && m.p === r.p) m.p = np;
+        if (m.kind === 'move' || m.kind === 'food')
+          for (const o of m.others) if (o.p === r.p) o.p = np;
+      }
       this.wakeAll();
     } else {
       for (const pt of r.parts) pt.parent.add(pt.mesh);
@@ -480,6 +616,7 @@ export class Game {
       p: m.p,
       pos: b.position.clone(),
       quat: b.quaternion.clone(),
+      others: [],
     };
     b.position.copy(m.pos);
     b.quaternion.copy(m.quat);
@@ -489,11 +626,45 @@ export class Game {
     return back;
   }
 
+  /** 全消し（「戻す」で元に戻せる） */
   reset(): void {
-    if (this.history.length === 0 && !this.held) return;
-    this.clearFoods();
+    this.putBack();
+    if (this.placed.length === 0 && !this.history.some((a) => a.kind === 'deco')) return;
+    this.wipe();
+    this.redoStack = [];
     sfx.whoosh();
     this.onChange?.();
+  }
+
+  /** 食材とソースを箱から外し、あとで戻せるように履歴へまとめて積む */
+  private wipe(): void {
+    this.deco.clear();
+    const wipe: Wipe = {
+      kind: 'reset',
+      placed: this.placed,
+      poses: this.posesExcept(null),
+      history: this.history,
+    };
+    for (const a of this.history) {
+      if (a.kind === 'deco') for (const pt of a.parts) pt.parent.remove(pt.mesh);
+    }
+    for (const p of this.placed) this.removePlaced(p);
+    this.placed = [];
+    this.history = [wipe];
+  }
+
+  private restoreWipe(w: Wipe): void {
+    this.placed = [...w.placed];
+    for (const p of this.placed) {
+      this.world.addBody(p.body);
+      this.stage.scene.add(p.obj);
+    }
+    this.applyPoses(w.poses);
+    this.history = w.history;
+    for (const a of this.history) {
+      if (a.kind === 'deco') for (const pt of a.parts) pt.parent.add(pt.mesh);
+    }
+    this.wakeAll();
   }
 
   /** 指定位置に食材を落とす（開発用・自動テスト用にも使う） */
@@ -599,8 +770,9 @@ export class Game {
     body.quaternion.set(q.x, q.y, q.z, q.w);
     g.quaternion.copy(q);
     body.velocity.set(0, -6, 0);
+    const others = this.posesExcept(null);
     this.world.addBody(body);
-    this.history.push({ kind: 'food', p: this.addPlaced(def, g, body) });
+    this.history.push({ kind: 'food', p: this.addPlaced(def, g, body), others });
     this.redoStack = []; // 新しく置いたら「進む」はできなくなる
     // 次のゴースト：落ちた食材が収まるまで少し隠す
     this.ghost = def.build();
@@ -681,7 +853,13 @@ export class Game {
     b.wakeUp();
     g.quaternion.copy(q);
     this.placed.push(h.p);
-    this.history.push({ kind: 'move', p: h.p, pos: h.pos, quat: h.quat });
+    this.history.push({
+      kind: 'move',
+      p: h.p,
+      pos: h.pos,
+      quat: h.quat,
+      others: this.posesExcept(h.p),
+    });
     this.redoStack = [];
     this.endHold();
     this.onChange?.();
@@ -1037,7 +1215,19 @@ export class Game {
 
   frame(dt: number): void {
     this.time += dt;
-    if (this.mode === 'title') this.camGoal.yaw += dt * 0.35;
+    if (this.mode === 'title') {
+      this.camGoal.yaw += dt * 0.35;
+      if (this.sampleQueue.length > 0) {
+        this.sampleTimer -= dt;
+        if (this.sampleTimer <= 0) {
+          this.sampleTimer = 0.065;
+          const next = this.sampleQueue.shift()!;
+          this.placeSampleItem(next.def, next.x, next.z, next.yaw);
+        }
+      }
+    } else if (this.sampleQueue.length > 0) {
+      this.sampleQueue = [];
+    }
 
     if (this.physicsOn) {
       if (this.time < this.calmUntil) {
@@ -1216,6 +1406,16 @@ export class Game {
   }
 
   /** ごはんの長方形を決める（はみ出しや小さすぎは直す） */
+  /** はじめに敷くごはんの範囲 */
+  defaultRice(): RiceRect {
+    const b = this.bento.bounds;
+    const mx = (b.minX + b.maxX) / 2;
+    const mz = (b.minZ + b.maxZ) / 2;
+    return this.bento.def.dividers?.length
+      ? { x0: b.minX, x1: mx, z0: mz, z1: b.maxZ, h: 2.5 }
+      : { x0: b.minX, x1: mx, z0: b.minZ, z1: b.maxZ, h: 2.5 };
+  }
+
   setRice(r: RiceRect, commit = true): void {
     this.riceEd.set(r, commit);
   }

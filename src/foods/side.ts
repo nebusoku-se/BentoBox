@@ -62,6 +62,7 @@ export const SIDE: FoodDef[] = [
     edible: true,
     mass: 1.4,
     pitch: 0.95,
+    variants: [{ label: 'ふつう' }, { label: '小さめ', scale: 0.78 }],
     shapes: () => [{ kind: 'box', half: [1.3, 1.25, 1.7] }],
     build: () => {
       const g = memo('g.tamago', () => new RoundedBoxGeometry(2.6, 2.5, 3.4, 4, 0.55));
@@ -83,6 +84,7 @@ export const SIDE: FoodDef[] = [
     edible: true,
     mass: 0.7,
     pitch: 1.1,
+    variants: [{ label: 'ふつう' }, { label: '小さめ', scale: 0.78 }],
     shapes: () => [
       { kind: 'sphere', r: 1.2, pos: [0, 0.4, 0] },
       { kind: 'box', half: [0.38, 0.5, 0.38], pos: [0, -0.75, 0] },
@@ -151,6 +153,70 @@ export const SIDE: FoodDef[] = [
     mass: 0.5,
     round: true,
     pitch: 1.3,
+    variants: [
+      { label: '赤' },
+      {
+        label: '黄色',
+        build: () => {
+          const g = memo('g.tomato_y', () => {
+            const s = new THREE.SphereGeometry(1.15, 32, 24);
+            s.scale(1, 0.88, 1);
+            const pos = s.attributes.position;
+            const body = new THREE.Color('#f4c41c');
+            const crown = new THREE.Color('#f9e25a');
+            const col = new THREE.Color();
+            const cols: number[] = [];
+            for (let i = 0; i < pos.count; i++) {
+              const t = THREE.MathUtils.smoothstep(pos.getY(i), 0.55, 1.0);
+              col.copy(body).lerp(crown, t * 0.65);
+              cols.push(col.r, col.g, col.b);
+            }
+            s.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3));
+            return s;
+          });
+          const calyxGeo = memo('g.calyx', () => {
+            const s = new THREE.ExtrudeGeometry(starShape(5, 0.66, 0.16), {
+              depth: 0.05,
+              bevelEnabled: false,
+            });
+            s.rotateX(-Math.PI / 2);
+            const p = s.attributes.position;
+            for (let i = 0; i < p.count; i++) {
+              const r = Math.hypot(p.getX(i), p.getZ(i));
+              p.setY(i, p.getY(i) - r * r * 0.28);
+            }
+            s.computeVertexNormals();
+            return s;
+          });
+          const stemGeo = memo('g.tstem', () => new THREE.CylinderGeometry(0.06, 0.08, 0.32, 8));
+          const green = memo('m.calyx', () => std('#2e8b3e', 0.45));
+          const calyx = mesh(calyxGeo, green);
+          calyx.position.y = 0.99;
+          const stem = mesh(stemGeo, green);
+          stem.position.y = 1.15;
+          return group(
+            mesh(
+              g,
+              memo(
+                'm.tomato',
+                () =>
+                  new THREE.MeshPhysicalMaterial({
+                    color: '#ffffff',
+                    vertexColors: true,
+                    roughness: 0.22,
+                    metalness: 0,
+                    clearcoat: 1,
+                    clearcoatRoughness: 0.12,
+                  }),
+              ),
+            ),
+            calyx,
+            stem,
+          );
+        },
+      },
+      { label: '小さめ', scale: 0.78 },
+    ],
     shapes: () => [{ kind: 'sphere', r: 1.08 }],
     build: () => {
       const g = memo('g.tomato', () => {
@@ -221,6 +287,7 @@ export const SIDE: FoodDef[] = [
     edible: true,
     mass: 0.4,
     pitch: 0.9,
+    variants: [{ label: 'ふつう' }, { label: '小さめ', scale: 0.72 }],
     shapes: () => [{ kind: 'box', half: [2.9, 0.3, 2.0], pos: [0, 0.2, 0] }],
     build: () =>
       group(
@@ -243,6 +310,7 @@ export const SIDE: FoodDef[] = [
     edible: true,
     mass: 0.5,
     pitch: 1.1,
+    variants: [{ label: 'ふつう' }, { label: '小さめ', scale: 0.78 }],
     // ななめに切った 2 切れを並べたもの
     shapes: () => [{ kind: 'box', half: [1.9, 0.8, 1.7], pos: [0.05, 0, 0.09] }],
     build: () => {
@@ -355,6 +423,7 @@ export const SIDE: FoodDef[] = [
     edible: true,
     mass: 0.8,
     pitch: 0.9,
+    variants: [{ label: 'ふつう' }, { label: '小さめ', scale: 0.75 }],
     shapes: () => [{ kind: 'cyl', rt: 1.0, rb: 1.55, h: 1.5, seg: 10, pos: [0, 0.2, 0] }],
     build: () => {
       const g = memo('g.potesara', () => {
@@ -435,6 +504,7 @@ export const SIDE: FoodDef[] = [
     edible: true,
     mass: 0.5,
     pitch: 0.9,
+    variants: [{ label: 'ふつう' }, { label: '小さめ', scale: 0.75 }],
     shapes: () => [{ kind: 'cyl', rt: 0.75, rb: 1.08, h: 0.83, seg: 10, pos: [0.08, 0, -0.08] }],
     build: () => {
       const leaves = memo('g.hourenso', () => {
@@ -517,26 +587,28 @@ export const SIDE: FoodDef[] = [
         });
         e.rotateX(-Math.PI / 2);
         e.center();
-        // ねじり梅風の飾り切り濃淡
+        // 中心の淡い芯〜外側の濃いオレンジ＋ねじり梅風の飾り切り濃淡を1メッシュで表現
         const pos = e.attributes.position;
-        const bright = new THREE.Color('#f57e2a');
-        const shade = new THREE.Color('#d25816');
+        const coreCol = new THREE.Color('#f9b066');
+        const bright = new THREE.Color('#f57b26');
+        const shade = new THREE.Color('#d05414');
         const col = new THREE.Color();
         const cols: number[] = [];
         for (let i = 0; i < pos.count; i++) {
-          const a = Math.atan2(pos.getZ(i), pos.getX(i));
+          const x = pos.getX(i);
+          const z = pos.getZ(i);
+          const r = Math.hypot(x, z);
+          const a = Math.atan2(z, x);
           const groove = Math.pow(0.5 - 0.5 * Math.cos(a * 5), 2);
-          col.copy(bright).lerp(shade, groove * 0.55);
+          const coreMix = 1 - THREE.MathUtils.smoothstep(r, 0.28, 0.52);
+          col
+            .copy(bright)
+            .lerp(shade, groove * 0.52)
+            .lerp(coreCol, coreMix * 0.85);
           cols.push(col.r, col.g, col.b);
         }
         e.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3));
         return e;
-      });
-      const core = memo('g.ninjin_core', () => {
-        const c = new THREE.CircleGeometry(0.42, 24);
-        c.rotateX(-Math.PI / 2);
-        c.translate(0, 0.26, 0);
-        return c;
       });
       return group(
         mesh(
@@ -554,10 +626,6 @@ export const SIDE: FoodDef[] = [
               }),
           ),
         ),
-        mesh(
-          core,
-          memo('m.ninjin_core', () => std('#f8a85c', 0.5)),
-        ),
       );
     },
   },
@@ -573,47 +641,44 @@ export const SIDE: FoodDef[] = [
     pitch: 1.4,
     shapes: () => [{ kind: 'box', half: [1.25, 0.35, 0.42] }],
     build: () => {
-      const pod = memo('g.edamame', () => {
-        const c = new THREE.CapsuleGeometry(0.42, 1.6, 8, 16);
-        c.rotateZ(Math.PI / 2);
-        c.scale(1, 0.65, 0.85);
-        // さやの両端を少し細くし、くびれに陰影
-        const p = c.attributes.position;
-        const podHi = new THREE.Color('#9cd155');
-        const podLo = new THREE.Color('#699c30');
+      // 3つの豆のふくらみ・くびれ・両端の尖りを1つの滑らかなさやで一体造形
+      const pod = memo('g.edamame_v2', () => {
+        const s = new THREE.SphereGeometry(1, 48, 22);
+        const p = s.attributes.position;
+        const podHi = new THREE.Color('#8ec842');
+        const beanCol = new THREE.Color('#5da828');
+        const podLo = new THREE.Color('#5b8c26');
         const col = new THREE.Color();
         const cols: number[] = [];
         for (let i = 0; i < p.count; i++) {
-          const x = p.getX(i);
-          const taper = 1 - 0.22 * Math.pow(Math.min(1, Math.abs(x) / 1.2), 2);
-          p.setY(i, p.getY(i) * taper);
-          p.setZ(i, p.getZ(i) * taper);
-          const dip = 0.5 + 0.5 * Math.cos(x * 5.0);
-          col.copy(podLo).lerp(podHi, 0.35 + dip * 0.65);
+          const ux = p.getX(i); // -1..1
+          const uy = p.getY(i);
+          const uz = p.getZ(i);
+          const x = ux * 1.38;
+          // 3粒の豆のふくらみ（-0.68, 0, +0.68）
+          const b1 = Math.exp(-(((x + 0.68) / 0.28) ** 2));
+          const b2 = Math.exp(-((x / 0.29) ** 2));
+          const b3 = Math.exp(-(((x - 0.68) / 0.28) ** 2));
+          const bulge = Math.max(b1, b2, b3);
+          const endTaper = Math.pow(Math.max(0.05, 1 - ux * ux), 0.35);
+          const y = uy * (0.2 + 0.16 * bulge) * endTaper;
+          // さやが少し弓なりに反る
+          const z = uz * (0.28 + 0.13 * bulge) * endTaper + 0.16 * ux * ux - 0.08;
+          p.setXYZ(i, x, y, z);
+          col
+            .copy(podLo)
+            .lerp(podHi, 0.45 + 0.35 * bulge)
+            .lerp(beanCol, bulge * 0.45);
           cols.push(col.r, col.g, col.b);
         }
-        c.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3));
-        c.computeVertexNormals();
-        return c;
-      });
-      const beans = memo('g.edamame_beans', () => {
-        const parts: THREE.BufferGeometry[] = [];
-        for (const x of [-0.62, 0, 0.62]) {
-          const s = new THREE.SphereGeometry(0.38, 16, 10);
-          s.scale(1, 0.75, 0.9);
-          s.translate(x, 0.08, 0);
-          parts.push(s);
-        }
-        return mergeGeometries(parts);
+        s.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3));
+        s.computeVertexNormals();
+        return s;
       });
       return group(
         mesh(
           pod,
-          memo('m.edamame_pod', () => std('#ffffff', 0.68, { vertexColors: true })),
-        ),
-        mesh(
-          beans,
-          memo('m.edamame_bean', () => glossy('#68b42e', 0.42, 0.3)),
+          memo('m.edamame_pod', () => std('#ffffff', 0.62, { vertexColors: true })),
         ),
       );
     },

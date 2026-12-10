@@ -146,7 +146,16 @@ export class RiceEditor {
   get size(): { x: number; z: number; h: number } | null {
     const r = this.rect;
     if (!r) return null;
-    return { x: r.x1 - r.x0, z: r.z1 - r.z0, h: r.h };
+    // 仕切りや壁で切り抜いたあとの、実際に敷かれている範囲で測る
+    const poly = riceFootprint(this.host.bento(), r);
+    if (!poly) return { x: r.x1 - r.x0, z: r.z1 - r.z0, h: r.h };
+    const xs = poly.map((q) => q[0]);
+    const zs = poly.map((q) => q[1]);
+    return {
+      x: Math.max(...xs) - Math.min(...xs),
+      z: Math.max(...zs) - Math.min(...zs),
+      h: r.h,
+    };
   }
 
   /** ごはんの見た目（と、commit なら当たり判定）を作り直す */

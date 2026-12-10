@@ -405,7 +405,8 @@ export function scoreBento(input: ScoreInput): ScoreResult {
     let t: string;
     if (spilled > 0) t = `箱の外にこぼれた（${spilled}個）`;
     else if (overflow > 0) t = `フチからはみ出し（${overflow}個）`;
-    else if (f < 0.76) t = `すき間が多い（${Math.round(f * 100)}%）。「つまむ」で整えよう`;
+    else if (f < 0.76)
+      t = `すき間が多い（埋まっているのは箱の${Math.round(f * 100)}%）。もう少し詰めよう`;
     else if (unevenPenalty >= 1.5) t = '高さがデコボコ。向きや高さをそろえよう';
     else t = '盛りすぎで少し窮屈そう';
     tips.push({ cat: '詰込み度', text: t });

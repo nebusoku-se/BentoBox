@@ -107,21 +107,9 @@ export const EXTRA: FoodDef[] = [
     shapes: () => [{ kind: 'sphere', r: 0.72 }],
     build: () => {
       const g = memo('g.ume', () => {
-        const s = bumpify(new THREE.SphereGeometry(0.8, 32, 24), 0.09, 5.5, 0.02, 7);
-        s.scale(1, 0.85, 1);
-        // 梅干しらしい深いしわの谷間を濃い暗赤色に
-        const p = s.attributes.position;
-        const hi = new THREE.Color('#c83430');
-        const lo = new THREE.Color('#7a181a');
-        const col = new THREE.Color();
-        const cols: number[] = [];
-        for (let i = 0; i < p.count; i++) {
-          const r = Math.hypot(p.getX(i), p.getY(i) / 0.85, p.getZ(i));
-          const t = THREE.MathUtils.clamp((r - 0.72) / 0.16, 0, 1);
-          col.copy(lo).lerp(hi, t);
-          cols.push(col.r, col.g, col.b);
-        }
-        s.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3));
+        // ごく浅くやわらかいうねりだけ付けて、プチトマトのつるつる感と差別化
+        const s = bumpify(new THREE.SphereGeometry(0.8, 28, 20), 0.032, 3.4, 0.004, 7);
+        s.scale(1.04, 0.84, 0.96);
         return s;
       });
       return group(
@@ -131,12 +119,11 @@ export const EXTRA: FoodDef[] = [
             'm.ume',
             () =>
               new THREE.MeshPhysicalMaterial({
-                color: '#ffffff',
-                vertexColors: true,
+                color: '#c6362f',
                 roughness: 0.62,
                 metalness: 0,
-                clearcoat: 0.22,
-                clearcoatRoughness: 0.45,
+                clearcoat: 0.18,
+                clearcoatRoughness: 0.5,
               }),
           ),
         ),
@@ -155,6 +142,7 @@ export const EXTRA: FoodDef[] = [
     pitch: 1.4,
     // 倒れない薄い板。底に足を付けると、ごはんなどのそばに置けなかった
     upright: true,
+    variants: [{ label: 'ふつう' }, { label: '小さめ', scale: 0.7 }],
     shapes: () => [{ kind: 'box', half: [3, 1.5, 0.15] }],
     build: () => {
       const g = memo('g.baran', () => {

@@ -99,12 +99,18 @@
           <span>BGM</span>
         </button>
         <div id="status">
-          <div id="dots">
-            <i id="dot-white"></i><i id="dot-brown"></i><i id="dot-yellow"></i><i id="dot-red"></i
-            ><i id="dot-green"></i>
+          <div class="meter" title="彩り：入っている色（栄養とは別）">
+            <small>彩り</small>
+            <div id="dots" aria-label="彩り（5色）">
+              <i id="dot-white"></i><i id="dot-brown"></i><i id="dot-yellow"></i><i id="dot-red"></i
+              ><i id="dot-green"></i>
+            </div>
           </div>
-          <div id="nut-bar" aria-label="栄養バランス（ごはん・おかず・野菜）">
-            <i id="nut-staple"></i><i id="nut-main"></i><i id="nut-veg"></i>
+          <div class="meter" title="栄養：ごはん・おかず・野菜の割合">
+            <small>栄養</small>
+            <div id="nut-bar" aria-label="栄養バランス（ごはん・おかず・野菜）">
+              <i id="nut-staple"></i><i id="nut-main"></i><i id="nut-veg"></i>
+            </div>
           </div>
           <div id="count">0/50</div>
         </div>

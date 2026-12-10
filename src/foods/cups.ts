@@ -103,6 +103,11 @@ function cupDef(id: string, name: string, color: string, square = false): FoodDe
     edible: false,
     mass: 0.5,
     pitch: 1.6,
+    variants: [
+      { label: 'ふつう' },
+      { label: '小さめ', scale: 0.76 },
+      { label: 'ミニ', scale: 0.58 },
+    ],
     shapes: () => cupShapes(square),
     build: () => {
       const hex = { silver: '#dfe2e6', red: '#d0373f', green: '#3aa35a', yellow: '#e9b92c' }[
@@ -162,6 +167,86 @@ function shoyuGeo(): { body: THREE.BufferGeometry; soy: THREE.BufferGeometry } {
 
 function pickDef(kind: 'flag' | 'heart'): FoodDef {
   const STICK = 3.0;
+  const buildPick = (alt = false) => {
+    const stick = memo('g.pick_stick', () => {
+      const c = new THREE.CylinderGeometry(0.05, 0.03, STICK, 8);
+      return c;
+    });
+    const g = group(
+      mesh(
+        stick,
+        memo('m.pick_stick', () => std('#f4f1ea', 0.4)),
+      ),
+    );
+    if (kind === 'flag') {
+      const cloth = memo('g.pick_flag', () => {
+        const p = new THREE.PlaneGeometry(1.5, 1.0, 12, 4);
+        // 風になびくように少し波打たせる
+        const a = p.attributes.position;
+        for (let i = 0; i < a.count; i++) {
+          const x = a.getX(i);
+          a.setZ(i, Math.sin((x + 0.75) * 3) * 0.08);
+        }
+        p.computeVertexNormals();
+        p.translate(0.75, 0, 0);
+        return p;
+      });
+      const dot = memo('g.pick_flag_dot', () => {
+        const c = new THREE.CircleGeometry(0.28, 24);
+        c.translate(0.75, 0, 0.1);
+        return c;
+      });
+      const f = mesh(
+        cloth,
+        memo(alt ? 'm.pick_flag_b' : 'm.pick_flag', () =>
+          std(alt ? '#3b7dd8' : '#fbfbf7', 0.6, { side: THREE.DoubleSide }),
+        ),
+      );
+      f.position.y = STICK / 2 - 0.45;
+      const d = mesh(
+        dot,
+        memo(alt ? 'm.pick_flag_dot_b' : 'm.pick_flag_dot', () =>
+          std(alt ? '#f8d247' : '#d6283a', 0.5, { side: THREE.DoubleSide }),
+        ),
+      );
+      d.position.y = STICK / 2 - 0.45;
+      g.add(f, d);
+    } else {
+      const heart = memo('g.pick_heart', () => {
+        const s = new THREE.Shape();
+        s.moveTo(0, -0.55);
+        s.bezierCurveTo(-0.15, -0.35, -0.75, -0.1, -0.7, 0.25);
+        s.bezierCurveTo(-0.65, 0.6, -0.15, 0.62, 0, 0.3);
+        s.bezierCurveTo(0.15, 0.62, 0.65, 0.6, 0.7, 0.25);
+        s.bezierCurveTo(0.75, -0.1, 0.15, -0.35, 0, -0.55);
+        const e = new THREE.ExtrudeGeometry(s, {
+          depth: 0.12,
+          bevelEnabled: true,
+          bevelThickness: 0.05,
+          bevelSize: 0.05,
+          bevelSegments: 2,
+        });
+        e.translate(0, 0, -0.06);
+        return e;
+      });
+      const h = mesh(
+        heart,
+        memo(
+          alt ? 'm.pick_heart_y' : 'm.pick_heart',
+          () =>
+            new THREE.MeshPhysicalMaterial({
+              color: alt ? '#f7c93b' : '#ff5f8f',
+              roughness: 0.2,
+              clearcoat: 1,
+              clearcoatRoughness: 0.1,
+            }),
+        ),
+      );
+      h.position.y = STICK / 2 + 0.3;
+      g.add(h);
+    }
+    return g;
+  };
   return {
     id: `pick_${kind}`,
     name: kind === 'flag' ? '旗ピック' : 'ハートピック',
@@ -174,86 +259,15 @@ function pickDef(kind: 'flag' | 'heart'): FoodDef {
     pitch: 1.7,
     // 食材に刺したように立つ（倒れない）
     upright: true,
+    variants:
+      kind === 'flag'
+        ? [{ label: '日の丸' }, { label: 'あお', build: () => buildPick(true) }]
+        : [{ label: 'ピンク' }, { label: 'きいろ', build: () => buildPick(true) }],
     shapes: () => [
       { kind: 'box', half: [0.06, STICK / 2, 0.06] },
       { kind: 'box', half: [0.7, 0.5, 0.05], pos: [kind === 'flag' ? 0.7 : 0, STICK / 2, 0] },
     ],
-    build: () => {
-      const stick = memo('g.pick_stick', () => {
-        const c = new THREE.CylinderGeometry(0.05, 0.03, STICK, 8);
-        return c;
-      });
-      const g = group(
-        mesh(
-          stick,
-          memo('m.pick_stick', () => std('#f4f1ea', 0.4)),
-        ),
-      );
-      if (kind === 'flag') {
-        const cloth = memo('g.pick_flag', () => {
-          const p = new THREE.PlaneGeometry(1.5, 1.0, 12, 4);
-          // 風になびくように少し波打たせる
-          const a = p.attributes.position;
-          for (let i = 0; i < a.count; i++) {
-            const x = a.getX(i);
-            a.setZ(i, Math.sin((x + 0.75) * 3) * 0.08);
-          }
-          p.computeVertexNormals();
-          p.translate(0.75, 0, 0);
-          return p;
-        });
-        const dot = memo('g.pick_flag_dot', () => {
-          const c = new THREE.CircleGeometry(0.28, 24);
-          c.translate(0.75, 0, 0.1);
-          return c;
-        });
-        const f = mesh(
-          cloth,
-          memo('m.pick_flag', () => std('#fbfbf7', 0.6, { side: THREE.DoubleSide })),
-        );
-        f.position.y = STICK / 2 - 0.45;
-        const d = mesh(
-          dot,
-          memo('m.pick_flag_dot', () => std('#d6283a', 0.5, { side: THREE.DoubleSide })),
-        );
-        d.position.y = STICK / 2 - 0.45;
-        g.add(f, d);
-      } else {
-        const heart = memo('g.pick_heart', () => {
-          const s = new THREE.Shape();
-          s.moveTo(0, -0.55);
-          s.bezierCurveTo(-0.15, -0.35, -0.75, -0.1, -0.7, 0.25);
-          s.bezierCurveTo(-0.65, 0.6, -0.15, 0.62, 0, 0.3);
-          s.bezierCurveTo(0.15, 0.62, 0.65, 0.6, 0.7, 0.25);
-          s.bezierCurveTo(0.75, -0.1, 0.15, -0.35, 0, -0.55);
-          const e = new THREE.ExtrudeGeometry(s, {
-            depth: 0.12,
-            bevelEnabled: true,
-            bevelThickness: 0.05,
-            bevelSize: 0.05,
-            bevelSegments: 2,
-          });
-          e.translate(0, 0, -0.06);
-          return e;
-        });
-        const h = mesh(
-          heart,
-          memo(
-            'm.pick_heart',
-            () =>
-              new THREE.MeshPhysicalMaterial({
-                color: '#ff5f8f',
-                roughness: 0.2,
-                clearcoat: 1,
-                clearcoatRoughness: 0.1,
-              }),
-          ),
-        );
-        h.position.y = STICK / 2 + 0.3;
-        g.add(h);
-      }
-      return g;
-    },
+    build: () => buildPick(false),
   };
 }
 

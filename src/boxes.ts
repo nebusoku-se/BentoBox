@@ -20,7 +20,7 @@ export interface BoxDef {
 }
 
 const FLOOR = 0.6;
-const BEVEL = 0.25;
+const BEVEL = 0.13;
 
 function rrect(w: number, d: number, r: number, seg = 20): Pt[] {
   const pts: Pt[] = [];
@@ -56,7 +56,7 @@ export const BOXES: BoxDef[] = [
     name: '定番パステル長方形',
     desc: 'いちばん自由に詰められる、はじめての1箱に。',
     depth: 4.4,
-    wall: 0.75,
+    wall: 0.38,
     outline: (i) => rrect(14.5 - 2 * i, 10 - 2 * i, Math.max(2.0 - i, 0.2)),
     material: () =>
       new THREE.MeshPhysicalMaterial({
@@ -72,7 +72,7 @@ export const BOXES: BoxDef[] = [
     name: '丸型わっぱ',
     desc: '木のぬくもり。角がないので丸い食材がころころ。',
     depth: 4.0,
-    wall: 0.6,
+    wall: 0.32,
     outline: (i) => ellipse(6.4 - i, 6.4 - i),
     material: () => {
       const t = woodBandTexture();
@@ -85,7 +85,7 @@ export const BOXES: BoxDef[] = [
     name: '仕切り付き松花堂',
     desc: '4マスに分かれていて、きれいに詰めやすい。',
     depth: 4.2,
-    wall: 0.75,
+    wall: 0.42,
     outline: (i) => rrect(14 - 2 * i, 14 - 2 * i, Math.max(1.1 - i, 0.2)),
     material: () =>
       new THREE.MeshPhysicalMaterial({
@@ -105,7 +105,7 @@ export const BOXES: BoxDef[] = [
     name: '小判型アルミ',
     desc: 'レトロな細長い楕円。バランスよく並べるのは少し難しい。',
     depth: 4.0,
-    wall: 0.5,
+    wall: 0.22,
     outline: (i) => ellipse(8.5 - i, 5 - i),
     material: () =>
       new THREE.MeshStandardMaterial({ color: '#e6e9ed', roughness: 0.32, metalness: 0.55 }),
@@ -194,7 +194,7 @@ export function buildBento(def: BoxDef, world: CANNON.World, boxMat: CANNON.Mate
   // 物理：壁（内壁の各辺に薄い箱）
   const inner = def.outline(BEVEL);
   const wallBody = new CANNON.Body({ mass: 0, material: boxMat });
-  const wt = def.wall + 0.4;
+  const wt = def.wall + 0.7;
   for (let i = 0; i < inner.length; i++) {
     const [ax, az] = inner[i];
     const [bx, bz] = inner[(i + 1) % inner.length];

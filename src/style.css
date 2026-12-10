@@ -358,6 +358,28 @@ svg {
   display: none;
 }
 
+@media (pointer: fine) {
+  #tray {
+    scrollbar-width: thin;
+    scrollbar-color: rgba(122, 85, 48, 0.45) transparent;
+    padding-bottom: 4px;
+  }
+
+  #tray::-webkit-scrollbar {
+    display: block;
+    height: 6px;
+  }
+
+  #tray::-webkit-scrollbar-thumb {
+    background: rgba(122, 85, 48, 0.45);
+    border-radius: 999px;
+  }
+
+  #tray::-webkit-scrollbar-track {
+    background: transparent;
+  }
+}
+
 .food-btn {
   flex: none;
   width: 78px;
@@ -578,6 +600,26 @@ button:focus:not(:focus-visible) {
   gap: 3px;
 }
 
+#status .meter {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+#status .meter small {
+  font-size: 9px;
+  font-weight: 800;
+  color: var(--sub);
+  white-space: nowrap;
+}
+
+/* 狭い画面ではラベルを省く（タップすると説明が出る） */
+@media (max-width: 459px) {
+  #status .meter small {
+    display: none;
+  }
+}
+
 #nut-bar {
   display: flex;
   width: 82px;
@@ -595,7 +637,7 @@ button:focus:not(:focus-visible) {
 }
 
 #nut-staple {
-  background: #fffdf8;
+  background: #f1dfb4;
 }
 
 #nut-main {
@@ -1094,6 +1136,12 @@ button:focus:not(:focus-visible) {
   box-shadow: 0 2px 0 #b9874c;
 }
 
+/* 右端（回転ボタンのすぐ左）で切れた食材は、ふわっと消えて「横に続く」と分かるように */
+#tray {
+  padding-right: 18px;
+  mask-image: linear-gradient(90deg, #000 calc(100% - 22px), transparent);
+}
+
 /* 紙のおかずカップ */
 #tray .food-btn {
   width: 74px;
@@ -1422,4 +1470,21 @@ button:focus:not(:focus-visible) {
 .variant.on {
   background: var(--shu);
   color: #fff;
+}
+
+/* とても狭い画面：上の色の丸とゲージを小さく（ボタンと重ならないように） */
+
+@media (max-width: 379px) {
+  #dots {
+    gap: 3px;
+  }
+
+  #dots i {
+    width: 11px;
+    height: 11px;
+  }
+
+  #nut-bar {
+    width: 64px;
+  }
 }
