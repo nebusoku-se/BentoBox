@@ -21,6 +21,8 @@ const FLOW = 42;
 const STEP = 0.3;
 /** 注いだ所の高さから、これ以上高い・低い所へは流れない（壁の丸みを這い上がらない） */
 const RISE = 0.4;
+/** 壁などの中へ液面をのばすマス数 */
+const WET = 2;
 const UNKNOWN = -1;
 const BLOCKED = -2;
 
@@ -83,6 +85,8 @@ export class Puddle {
   private nz: number;
   /** マスごとの表面の高さ（UNKNOWN：まだ調べていない、BLOCKED：入れない） */
   private h: Float32Array;
+  /** マスの真上から当てた表面の高さ（入れない所も。当たらなければ NaN） */
+  private top: Float32Array;
   private filled: Uint8Array;
   private best: Float64Array;
   private heap = new Heap();
@@ -129,6 +133,7 @@ export class Puddle {
     this.nz = Math.max(1, Math.ceil((maxZ - minZ) / this.cell));
     const n = this.nx * this.nz;
     this.h = new Float32Array(n).fill(UNKNOWN);
+    this.top = new Float32Array(n).fill(NaN);
     this.filled = new Uint8Array(n);
     this.best = new Float64Array(n).fill(Infinity);
     this.addSource(hit.pos.x, hit.pos.z);
@@ -187,6 +192,7 @@ export class Puddle {
     const i = c % this.nx;
     const k = (c - i) / this.nx;
     const hit = this.host.surface(this.x0 + (i + 0.5) * this.cell, this.z0 + (k + 0.5) * this.cell);
+    if (hit) this.top[c] = hit.pos.y;
     const ok = hit && hit.normal.y > 0.7 && this.host.parentOf(hit.body) === this.parent;
     this.h[c] = ok ? hit.pos.y : BLOCKED;
     return this.h[c];
@@ -227,14 +233,58 @@ export class Puddle {
     }
   }
 
+  /**
+   * 液面が届くマス。埋まったマスに加えて、となりの壁・仕切り・食材など
+   * 液面より高い物の所まで、液面をそのまま平らにのばす（物の中に隠れるので、
+   * 見えるふちはマス目ではなく、物の形どおりになる）
+   */
+  private wet(): { occ: Uint8Array; lvl: Float32Array } {
+    const { nx, nz } = this;
+    const occ = this.filled.slice();
+    const lvl = new Float32Array(this.h.length).fill(NaN);
+    for (let c = 0; c < occ.length; c++) if (occ[c]) lvl[c] = this.h[c];
+    const i0 = Math.max(0, this.lo[0] - WET);
+    const k0 = Math.max(0, this.lo[1] - WET);
+    const i1 = Math.min(nx - 1, this.hi[0] + WET);
+    const k1 = Math.min(nz - 1, this.hi[1] + WET);
+    for (let pass = 0; pass < WET; pass++) {
+      const add: number[] = [];
+      for (let k = k0; k <= k1; k++) {
+        for (let i = i0; i <= i1; i++) {
+          const c = k * nx + i;
+          if (occ[c]) continue;
+          let L = -Infinity;
+          for (let dk = -1; dk <= 1; dk++) {
+            for (let di = -1; di <= 1; di++) {
+              const ii = i + di;
+              const kk = k + dk;
+              if (ii < 0 || kk < 0 || ii >= nx || kk >= nz) continue;
+              const n = kk * nx + ii;
+              if (occ[n]) L = Math.max(L, lvl[n]);
+            }
+          }
+          if (L === -Infinity) continue;
+          this.height(c);
+          if (this.top[c] > L + 0.1) add.push(c, L);
+        }
+      }
+      for (let j = 0; j < add.length; j += 2) {
+        occ[add[j]] = 1;
+        lvl[add[j]] = add[j + 1];
+      }
+    }
+    return { occ, lvl };
+  }
+
   /** 埋まったマスから、ふちのなめらかな液面の形を作る（くっつく物の座標で） */
   rebuild(): void {
     if (!this.filledCount) return;
-    const { nx, cell } = this;
-    const i0 = Math.max(0, this.lo[0] - 2);
-    const k0 = Math.max(0, this.lo[1] - 2);
-    const i1 = Math.min(this.nx, this.hi[0] + 3);
-    const k1 = Math.min(this.nz, this.hi[1] + 3);
+    const { nx, nz, cell } = this;
+    const { occ, lvl } = this.wet();
+    const i0 = Math.max(0, this.lo[0] - 2 - WET);
+    const k0 = Math.max(0, this.lo[1] - 2 - WET);
+    const i1 = Math.min(nx, this.hi[0] + 3 + WET);
+    const k1 = Math.min(nz, this.hi[1] + 3 + WET);
     const W = i1 - i0 + 1;
     const D = k1 - k0 + 1;
     // 角（頂点）の値：まわり 4 マスの埋まり具合を、さらに 3×3 でならす
@@ -253,11 +303,11 @@ export class Puddle {
         ]) {
           const ci = i0 + i + di;
           const ck = k0 + k + dk;
-          if (ci < 0 || ck < 0 || ci >= this.nx || ck >= this.nz) continue;
+          if (ci < 0 || ck < 0 || ci >= nx || ck >= nz) continue;
           const c = ck * nx + ci;
-          if (this.filled[c]) {
+          if (occ[c]) {
             f += 0.25;
-            hs += this.h[c];
+            hs += lvl[c];
             hn++;
           } else if (this.h[c] > BLOCKED + 0.5 && this.h[c] !== UNKNOWN) {
             hs += this.h[c];
