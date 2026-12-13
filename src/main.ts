@@ -130,6 +130,7 @@ function startPlay(): void {
   $('hud').classList.remove('hidden');
   game.startPlay();
   knownCombos = new Set();
+  freshCombos.clear();
   resetCombos();
   updateHud();
   applyPhase(game.phase);
@@ -478,8 +479,13 @@ function updateHud(): void {
   for (const name of combos) {
     if (!knownCombos.has(name) && game.mode === 'play') {
       enqueueCombo(name);
-      if (!save.combos[name]) savedNew = true;
-      save.combos[name] = (save.combos[name] ?? 0) + 1;
+      // 回数は完成したときに数える（戻す・進むで何度も成立しても増やさない）。
+      // ここでは初めて見つけたものだけ図鑑に載せる
+      if (!save.combos[name]) {
+        savedNew = true;
+        save.combos[name] = 1;
+        freshCombos.add(name);
+      }
     }
   }
   if (savedNew) {
@@ -490,6 +496,8 @@ function updateHud(): void {
 }
 
 let knownCombos = new Set<string>();
+/** この回で初めて見つけたコンボ（見つけた時点で 1 回と数えている） */
+const freshCombos = new Set<string>();
 const comboQueue: string[] = [];
 let comboTimer = 0;
 let comboBusy = false;
@@ -646,7 +654,8 @@ game.onShot = (photo) => {
     if (result.combos.length) {
       extra.push(`コンボ：${result.combos.join('・')}`);
       for (const cname of result.combos) {
-        if (!save.combos[cname]) save.combos[cname] = 1;
+        if (freshCombos.has(cname)) freshCombos.delete(cname);
+        else save.combos[cname] = (save.combos[cname] ?? 0) + 1;
       }
     }
     const key = bookKey(result.title);

@@ -4,7 +4,7 @@ import { CONFIG } from './config';
 import { createStage, type Stage } from './scene';
 import { BOXES, buildBento, buildLid, disposeBento, type Bento } from './boxes';
 import { FOOD_BY_ID, makeBody, type FoodDef } from './foods';
-import type { RiceRect } from './rice';
+import { riceFootprint, type RiceRect } from './rice';
 import { RiceEditor } from './riceEditor';
 import { placedOf, type Placed } from './placed';
 import { DecoTool, type DecoPart } from './deco';
@@ -219,6 +219,7 @@ export class Game {
       editing: () => this.phase === 'rice' && this.mode === 'play',
       pointerRay: (e) => this.pointerRay(e),
       settle: () => {
+        this.liftOutOfRice();
         this.wakeAll();
         this.calmUntil = this.time + 1.2;
       },
@@ -243,7 +244,14 @@ export class Game {
 
   // ---------- モード ----------
 
+  /** フタの演出の途中で別の画面へ移ったときも、フタを残さない */
+  private dropLid(): void {
+    this.lidAnim?.obj.removeFromParent();
+    this.lidAnim = null;
+  }
+
   startPlay(): void {
+    this.dropLid();
     this.mode = 'play';
     this.physicsOn = true;
     this.clearFoods();
@@ -259,6 +267,7 @@ export class Game {
   }
 
   toTitle(): void {
+    this.dropLid();
     this.select(null);
     this.phase = 'okazu';
     this.clearFoods();
@@ -378,6 +387,7 @@ export class Game {
   }
 
   resumePlay(): void {
+    this.dropLid();
     this.mode = 'play';
     this.physicsOn = true;
     this.camGoal.yaw = 0;
@@ -1346,8 +1356,7 @@ export class Game {
       }
       if (this.shootT > LID_TOTAL) {
         this.mode = 'result';
-        this.lidAnim?.obj.removeFromParent();
-        this.lidAnim = null;
+        this.dropLid();
         const photo = this.capture(CONFIG.photoSize.w, CONFIG.photoSize.h);
         this.onShot?.(photo);
       }
@@ -1420,7 +1429,39 @@ export class Game {
     this.riceEd.clear();
   }
 
-  /** ごはんの長方形を決める（はみ出しや小さすぎは直す） */
+  /**
+   * ごはんを広げた・高くしたとき：中に埋まった食材を、ごはんの上へ持ち上げる
+   * （深くめり込んだ物は物理では押し出されず、見えないまま数に入ってしまう）
+   */
+  private liftOutOfRice(): void {
+    const r = this.riceEd.rect;
+    const poly = r ? riceFootprint(this.bento, r) : null;
+    if (!r || !poly) return;
+    const top = this.bento.floorTop + r.h;
+    const inside = (x: number, z: number) => {
+      let c = false;
+      for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+        const [xi, zi] = poly[i];
+        const [xj, zj] = poly[j];
+        if (zi > z !== zj > z && x < ((xj - xi) * (z - zi)) / (zj - zi) + xi) c = !c;
+      }
+      return c;
+    };
+    const box = new THREE.Box3();
+    for (const p of this.placed) {
+      const c = p.body.position;
+      if (!inside(c.x, c.z)) continue;
+      p.obj.updateMatrixWorld(true);
+      box.setFromObject(p.obj);
+      if (box.min.y >= top - 0.15) continue;
+      const dy = top - box.min.y + 0.05;
+      c.y += dy;
+      p.obj.position.y += dy;
+      p.body.velocity.setZero();
+      p.body.angularVelocity.setZero();
+    }
+  }
+
   /** はじめに敷くごはんの範囲 */
   defaultRice(): RiceRect {
     const b = this.bento.bounds;
@@ -1431,6 +1472,7 @@ export class Game {
       : { x0: b.minX, x1: mx, z0: b.minZ, z1: b.maxZ, h: 2.5 };
   }
 
+  /** ごはんの長方形を決める（はみ出しや小さすぎは直す） */
   setRice(r: RiceRect, commit = true): void {
     this.riceEd.set(r, commit);
   }
