@@ -15,6 +15,18 @@ npm run dev
 
 チェック: `npm run lint` / `npm run format:check` / `npm test`（採点のテスト） / `npm run build`
 
+### 画面操作のテスト
+
+```sh
+npm run e2e                 # すべて（3〜4 分）
+npm run e2e -- undo rice    # ファイル名に undo / rice を含むものだけ
+E2E_FUZZ=300 npm run e2e -- fuzz   # ランダム操作を多めに
+```
+
+ブラウザで実際に置く・戻す・完成するなどを試す（`e2e/tests/`）。開発サーバーはテストが自分で立てる。
+初回はテスト用のブラウザ（chrome-headless-shell）を `.cache/` にダウンロードする。`E2E_CHROME` にパスを入れれば、手元のブラウザを使う。
+公開の自動チェック（GitHub Actions）では動かさないので、大きく直したら手元で流す。
+
 ### 開発用 URL スイッチ（dev サーバーのみ）
 
 | パラメータ | 内容 |
@@ -31,9 +43,12 @@ npm run dev
 | ファイル | 役割 |
 | --- | --- |
 | `src/config.ts` | 調整値（上限数・重力・はみ出し判定など） |
-| `src/foods/` | 食材。`kit.ts`（型と共通の道具）、`body.ts`（物理）、`staple.ts` / `okazu.ts` / `side.ts` / `extra.ts` / `bentoya.ts`（お弁当屋さんの定番） / `cups.ts`（アルミカップ・しょうゆ入れ・ピック） / `toppings.ts`（カテゴリごとの定義）、`sauceShape.ts`（ソースの帯・水たまりの形）、`index.ts`（一覧） |
+| `src/foods/` | 食材。`kit.ts`（型と共通の道具）、`body.ts`（物理）、`staple.ts` / `okazu.ts` / `side.ts` / `extra.ts` / `bentoya/`（お弁当屋さんの定番：揚げ物・肉・そのほか） / `cups.ts`（アルミカップ・しょうゆ入れ・ピック） / `toppings.ts`（カテゴリごとの定義）、`sauceShape.ts`（ソースの帯・水たまりの形）、`index.ts`（一覧） |
 | `src/boxes.ts` | 弁当箱 5 種の見た目と物理（壁・床・仕切り・フタ） |
-| `src/game.ts` | 配置・着地予測・つまむ（置き直し）・戻す/進む・入力・カメラ・撮影 |
+| `src/game.ts` | 配置・着地予測・つまむ（置き直し）・入力・カメラ・撮影 |
+| `src/history.ts` | 戻す・進む・全消し（はじかれた食材の位置も記録して戻す） |
+| `src/press.ts` | 食材の下になったソースを押しつぶす（戻すと元の形に） |
+| `src/puddle.ts` | カレーが広がる計算 |
 | `src/placed.ts` | 箱に入っている食材 1 つ分（見た目と物理の組） |
 | `src/riceEditor.ts` | ごはんの段階：敷いたごはんと、大きさ・高さ・位置のつまみ |
 | `src/deco.ts` | ソースをなぞってかける・カレーを注ぐ・薬味を散らす |
@@ -45,9 +60,10 @@ npm run dev
 | `src/card.ts` | シェア用カード（1080×1440） |
 | `src/audio.ts` | 効果音の合成 |
 | `src/main.ts` | 画面遷移と UI のつなぎ込み |
-| `src/ui/` | 結果カードの演出・画像の保存・図鑑・DOM の小道具 |
+| `src/ui/` | `tray.ts`（トレイ・タブ・見た目の切り替え）、`combos.ts`（コンボの演出と記録）、`result.ts`（結果画面）、図鑑・カードの演出・DOM の小道具 |
 | `src/thumbs.ts` | トレイのアイコン（スプライト読み込みと、無い分のその場描画） |
 | `src/dev.ts` | 開発用スイッチ（本番ビルドには含まれない） |
+| `e2e/` | 画面操作のテスト（`npm run e2e`） |
 
 ## 画像アセットの作り直し
 

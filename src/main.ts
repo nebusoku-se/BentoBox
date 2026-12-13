@@ -1,19 +1,16 @@
 import './style.css';
 import { Game } from './game';
 import { BOXES } from './boxes';
-import { FOOD_BY_ID as FOOD_BY_ID_MAIN, FOODS, variantOf, type FoodDef } from './foods';
-import { ATLAS_COLS, makeThumbs } from './thumbs';
-import { bookKey, colorShares, COLORS, findCombos, scoreBento, type ScoreResult } from './scoring';
-import type { FoodDef as Food } from './foods';
-import { HASHTAG } from './card';
-import { waitFonts } from './fontwait';
+import type { FoodDef } from './foods';
+import { colorShares, COLORS } from './scoring';
 import * as sfx from './audio';
 import { persist, save } from './store';
 import { CONFIG } from './config';
-import { $, hideToast, replayClass, toast } from './ui/dom';
-import { downloadBlob } from './ui/share';
-import { initBook, refreshBookLabel } from './ui/book';
-import { showCardAnimated } from './ui/cardAnim';
+import { $, hideToast, toast } from './ui/dom';
+import { initBook } from './ui/book';
+import { initTray, markTray } from './ui/tray';
+import { initCombos, newComboRound, resetCombos, trackCombos } from './ui/combos';
+import { initResult } from './ui/result';
 
 void import('./fonts');
 
@@ -122,6 +119,12 @@ $('next-box').addEventListener('click', () => {
 $('start').addEventListener('click', () => startPlay());
 
 initBook();
+initCombos(() => game.burstCombo());
+initTray({
+  selectedId: () => game.selected?.id,
+  select: (def) => selectFood(def),
+  editRice: () => game.setPhase('rice'),
+});
 
 function startPlay(): void {
   sfx.initAudio();
@@ -129,9 +132,7 @@ function startPlay(): void {
   $('title').classList.add('hidden');
   $('hud').classList.remove('hidden');
   game.startPlay();
-  knownCombos = new Set();
-  freshCombos.clear();
-  resetCombos();
+  newComboRound();
   updateHud();
   applyPhase(game.phase);
 }
@@ -148,41 +149,6 @@ function toTitle(): void {
 }
 
 // ---------- 詰める画面 ----------
-
-const tray = $('tray');
-const foodBtns = new Map<string, HTMLButtonElement>();
-
-// PC マウスでのトレイ横スクロール（ホイール上下＋ドラッグ対応）
-tray.addEventListener(
-  'wheel',
-  (e) => {
-    if (Math.abs(e.deltaY) >= Math.abs(e.deltaX)) {
-      tray.scrollLeft += e.deltaY;
-      e.preventDefault();
-    }
-  },
-  { passive: false },
-);
-let trayDrag: { x: number; left: number; moved: boolean } | null = null;
-tray.addEventListener('pointerdown', (e) => {
-  if (e.pointerType !== 'mouse' || e.button !== 0) return;
-  trayDrag = { x: e.clientX, left: tray.scrollLeft, moved: false };
-});
-window.addEventListener('pointermove', (e) => {
-  if (!trayDrag) return;
-  const dx = e.clientX - trayDrag.x;
-  if (!trayDrag.moved && Math.abs(dx) > 6) trayDrag.moved = true;
-  if (trayDrag.moved) tray.scrollLeft = trayDrag.left - dx;
-});
-window.addEventListener('pointerup', () => {
-  if (trayDrag?.moved) {
-    // ドラッグ直後の誤クリックを防ぐ
-    const block = (ev: MouseEvent) => ev.stopPropagation();
-    tray.addEventListener('click', block, { capture: true, once: true });
-    setTimeout(() => tray.removeEventListener('click', block, { capture: true }), 0);
-  }
-  trayDrag = null;
-});
 
 // つまむ（置いた食材を置き直す）・視点リセット
 const pickBtn = $<HTMLButtonElement>('pick');
@@ -204,114 +170,6 @@ game.onHold = (holding) => {
   setHint(holding ? 'つまみ中：動かして離すと置ける（回転もOK）' : PICK_HINT);
   updateHud();
 };
-
-// トレイのタブ（食べられない道具は、アクセントとは別のタブに）
-type Tab = '主食' | '主菜' | '副菜' | 'アクセント' | '道具' | 'ソース';
-const TABS: { cat: Tab; label: string }[] = [
-  { cat: '主食', label: 'ごはん' },
-  { cat: '主菜', label: '主菜' },
-  { cat: '副菜', label: '副菜' },
-  { cat: 'アクセント', label: '漬物・果物' },
-  { cat: '道具', label: '道具' },
-  { cat: 'ソース', label: 'かける' },
-];
-const tabOf = (def: Food): Tab => (def.edible ? def.category : '道具');
-let currentTab: Tab = '主食';
-const tabBtns = TABS.map((t) => {
-  const b = document.createElement('button');
-  b.className = 'tab';
-  b.textContent = t.label;
-  b.addEventListener('click', () => {
-    setTab(t.cat);
-    sfx.click();
-  });
-  $('tabs').appendChild(b);
-  return b;
-});
-function setTab(cat: Tab): void {
-  currentTab = cat;
-  TABS.forEach((t, i) => tabBtns[i].classList.toggle('on', t.cat === cat));
-  for (const [id, b] of foodBtns) {
-    b.classList.toggle('hidden', tabOf(FOOD_BY_ID_MAIN.get(id)!) !== cat);
-  }
-  riceEditBtn.classList.toggle('hidden', cat !== '主食');
-  tray.scrollLeft = 0;
-}
-
-// 「ごはん」タブの先頭：ごはんの段階に戻る
-const riceEditBtn = document.createElement('button');
-riceEditBtn.className = 'food-btn rice-edit';
-riceEditBtn.innerHTML = `<i class="cup"><i class="thumb"></i></i><span>ごはんを直す</span>`;
-riceEditBtn.addEventListener('click', () => {
-  sfx.initAudio();
-  sfx.select();
-  game.setPhase('rice');
-});
-tray.appendChild(riceEditBtn);
-
-for (const def of FOODS) {
-  if (def.id === 'rice') continue; // ごはんは最初の段階で詰める
-  const b = document.createElement('button');
-  b.className = 'food-btn';
-  b.innerHTML = `<i class="cup"><i class="thumb"></i></i><span>${def.short ?? def.name}</span>`;
-  b.addEventListener('click', () => {
-    sfx.initAudio();
-    selectFood(game.selected?.id === def.id ? null : variantOf(def, chosenVariant(def.id)));
-  });
-  tray.appendChild(b);
-  foodBtns.set(def.id, b);
-}
-
-setTab(currentTab);
-
-// アイコン：公開前に作った 1 枚の画像（public/thumbs.webp）から切り出す。
-// 画像に無い食材（追加したばかり等）だけ、その場で 3D から描く。
-async function loadThumbs(): Promise<void> {
-  let ids: string[] = [];
-  let ver = '';
-  try {
-    const res = await fetch('thumbs.json', { cache: 'no-cache' });
-    if (res.ok) ({ ids, ver } = (await res.json()) as { ids: string[]; ver: string });
-  } catch {
-    // 取れなければ全部その場で描く
-  }
-  const rows = Math.ceil(ids.length / ATLAS_COLS);
-  const missing: FoodDef[] = [];
-  // 「ごはんを直す」には、ごはんの絵を使う
-  const riceThumb = riceEditBtn.querySelector<HTMLElement>('.thumb')!;
-  for (const def of FOODS) {
-    const btn = foodBtns.get(def.id);
-    const el = btn
-      ? btn.querySelector<HTMLElement>('.thumb')!
-      : def.id === 'rice'
-        ? riceThumb
-        : null;
-    if (!el) continue;
-    const i = ids.indexOf(def.id);
-    if (i < 0) {
-      missing.push(def);
-      continue;
-    }
-    const col = i % ATLAS_COLS;
-    const row = Math.floor(i / ATLAS_COLS);
-    el.style.backgroundImage = `url(thumbs.webp?v=${ver})`;
-    el.style.backgroundSize = `${ATLAS_COLS * 100}% ${rows * 100}%`;
-    el.style.backgroundPosition = `${(col / (ATLAS_COLS - 1)) * 100}% ${rows > 1 ? (row / (rows - 1)) * 100 : 0}%`;
-  }
-  if (missing.length) {
-    // 最初の画面を先に出してから描く
-    setTimeout(() => {
-      const made = makeThumbs(missing);
-      for (const def of missing) {
-        const btn = foodBtns.get(def.id);
-        const el = btn ? btn.querySelector<HTMLElement>('.thumb')! : riceThumb;
-        el.style.backgroundImage = `url(${made.get(def.id)})`;
-        el.style.backgroundSize = '100% 100%';
-      }
-    }, 50);
-  }
-}
-void loadThumbs();
 
 let hintText = '';
 function setHint(msg: string): void {
@@ -369,50 +227,12 @@ $('rice-none').addEventListener('click', () => {
   else game.setRice(game.defaultRice());
 });
 
-// 見た目・大きさの選択（食材ごとに、前に選んだものを覚えておく）
-const VARIANT_KEY = 'bento.variants';
-const chosen: Record<string, number> = (() => {
-  try {
-    return JSON.parse(localStorage.getItem(VARIANT_KEY) ?? '{}') as Record<string, number>;
-  } catch {
-    return {};
-  }
-})();
-function chosenVariant(id: string): number {
-  return chosen[id] ?? 0;
-}
-function showVariants(def: FoodDef | null): void {
-  const box = $('variants');
-  const list = def?.variants;
-  box.classList.toggle('hidden', !list || list.length < 2);
-  if (!def || !list || list.length < 2) return;
-  box.replaceChildren(
-    ...list.map((v, i) => {
-      const b = document.createElement('button');
-      b.className = 'variant' + ((def.variant ?? 0) === i ? ' on' : '');
-      b.textContent = v.label;
-      b.addEventListener('click', () => {
-        if ((def.variant ?? 0) === i) return;
-        chosen[def.id] = i;
-        try {
-          localStorage.setItem(VARIANT_KEY, JSON.stringify(chosen));
-        } catch {
-          // 保存できなくても、この回は選んだものを使う
-        }
-        selectFood(variantOf(def, i));
-      });
-      return b;
-    }),
-  );
-}
-
 function selectFood(def: FoodDef | null): void {
   const prevId = game.selected?.id;
   game.select(def);
   // 別の食材に持ちかえたら、回転は 0° から（見た目・大きさの切り替えでは残す）
   if (def && def.id !== prevId) game.resetRotation();
-  for (const [id, b] of foodBtns) b.classList.toggle('on', id === def?.id);
-  showVariants(def);
+  markTray(def);
   if (def?.category === 'ソース') {
     sfx.select();
     const sauce = ['worcester', 'ketchup', 'mayo', 'tartar'].includes(def.id);
@@ -471,67 +291,7 @@ function updateHud(): void {
   $('nut-main').style.width = nt > 0 ? `${(main / nt) * 100}%` : '0%';
   $('nut-veg').style.width = nt > 0 ? `${(veg / nt) * 100}%` : '0%';
 
-  // コンボが新しく成立したらキューに積んで順番に知らせる
-  const counts = new Map<string, number>();
-  for (const d of defs) counts.set(d.id, (counts.get(d.id) ?? 0) + 1);
-  const combos = new Set(findCombos(counts));
-  let savedNew = false;
-  for (const name of combos) {
-    if (!knownCombos.has(name) && game.mode === 'play') {
-      enqueueCombo(name);
-      // 回数は完成したときに数える（戻す・進むで何度も成立しても増やさない）。
-      // ここでは初めて見つけたものだけ図鑑に載せる
-      if (!save.combos[name]) {
-        savedNew = true;
-        save.combos[name] = 1;
-        freshCombos.add(name);
-      }
-    }
-  }
-  if (savedNew) {
-    persist();
-    refreshBookLabel();
-  }
-  knownCombos = combos;
-}
-
-let knownCombos = new Set<string>();
-/** この回で初めて見つけたコンボ（見つけた時点で 1 回と数えている） */
-const freshCombos = new Set<string>();
-const comboQueue: string[] = [];
-let comboTimer = 0;
-let comboBusy = false;
-
-function enqueueCombo(name: string): void {
-  comboQueue.push(name);
-  if (!comboBusy) drainCombo();
-}
-
-function drainCombo(): void {
-  const next = comboQueue.shift();
-  if (!next) {
-    comboBusy = false;
-    return;
-  }
-  comboBusy = true;
-  const el = $('combo');
-  el.textContent = `${next}！`;
-  el.classList.remove('go');
-  void el.offsetWidth;
-  el.classList.add('go');
-  sfx.combo();
-  game.burstCombo();
-  comboTimer = window.setTimeout(drainCombo, 1450);
-}
-
-/** 順番待ちのコンボと表示中の演出を止める（新しく始めるとき・タイトルへ戻るとき） */
-function resetCombos(): void {
-  comboQueue.length = 0;
-  clearTimeout(comboTimer);
-  comboBusy = false;
-  const el = $('combo');
-  el.classList.remove('go');
-  el.textContent = '';
+  trackCombos(defs, game.mode === 'play');
 }
 
 // 置くのをやめる／取り除く領域（下のトレイ）
@@ -624,85 +384,18 @@ function finish(): void {
   }
   selBeforeFinish = sel;
   resetCombos();
-  for (const b of foodBtns.values()) b.classList.remove('on');
+  markTray(null);
   $('hud').classList.add('hidden');
   updateInsets();
 }
 
 // ---------- 結果 ----------
 
+initResult(game);
+
 game.onLid = (floating) => {
   if (floating) toast('フタが浮いてる！', 1200);
 };
-
-let cardBlob: Blob | null = null;
-let lastResult: ScoreResult | null = null;
-
-game.onShot = (photo) => {
-  sfx.shutter();
-  replayClass($('flash'), 'go');
-  const result = scoreBento(game.evaluate());
-  lastResult = result;
-  const boxDef = BOXES[game.boxIndex];
-  void waitFonts().then(() => {
-    cardBlob = null;
-    showCardAnimated($('card-wrap'), photo, result, boxDef.name, (b) => {
-      cardBlob = b;
-    });
-    const prev = save.best[boxDef.id] ?? 0;
-    const extra: string[] = [];
-    if (result.combos.length) {
-      extra.push(`コンボ：${result.combos.join('・')}`);
-      for (const cname of result.combos) {
-        if (freshCombos.has(cname)) freshCombos.delete(cname);
-        else save.combos[cname] = (save.combos[cname] ?? 0) + 1;
-      }
-    }
-    const key = bookKey(result.title);
-    if (!save.book[key]) extra.push('図鑑に新しく登録！');
-    save.book[key] = (save.book[key] ?? 0) + 1;
-    persist();
-    refreshBookLabel();
-    if (result.total > prev) {
-      save.best[boxDef.id] = result.total;
-      persist();
-      if (prev > 0) extra.push('この弁当箱のベスト更新！');
-    }
-    $('result-extra').textContent = extra.join('　');
-    $('tips').innerHTML = result.tips.length
-      ? result.tips.map((t) => `<li><b>${t.cat}</b>${t.text}</li>`).join('')
-      : '<li class="perfect">どの項目も文句なしの仕上がり！</li>';
-    $('result').classList.remove('hidden');
-    setTimeout(() => sfx.fanfare(result.total), 1150);
-  });
-};
-
-function shareText(): string {
-  const r = lastResult!;
-  return `🍱『${r.title}』${r.total}点！\n「${r.comment}」\n${HASHTAG}`;
-}
-
-function pageUrl(): string {
-  return location.origin + location.pathname;
-}
-
-async function getBlob(): Promise<Blob | null> {
-  for (let i = 0; i < 40 && !cardBlob; i++) await new Promise((r) => setTimeout(r, 50));
-  return cardBlob;
-}
-
-$('save').addEventListener('click', async () => {
-  const b = await getBlob();
-  if (b) {
-    downloadBlob(b, `bento-${Date.now()}.jpg`);
-    toast('画像を保存しました', 1400);
-  } else toast('画像の準備ができていません。少し待ってからもう一度', 1800);
-});
-
-$('post-x').addEventListener('click', () => {
-  const u = `https://x.com/intent/post?text=${encodeURIComponent(shareText())}&url=${encodeURIComponent(pageUrl())}`;
-  window.open(u, '_blank', 'noopener');
-});
 
 $('again').addEventListener('click', () => {
   $('result').classList.add('hidden');

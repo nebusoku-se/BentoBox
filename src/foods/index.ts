@@ -7,7 +7,7 @@ import { SIDE } from './side';
 import { EXTRA } from './extra';
 import { TOPPINGS } from './toppings';
 import { CUPS } from './cups';
-import { BENTOYA } from './bentoya';
+import { BENTOYA } from './bentoya/index';
 
 export * from './kit';
 export * from './body';
