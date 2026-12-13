@@ -57,8 +57,26 @@ export function riceFootprint(b: Bento, r: RiceRect): P2[] | null {
   // 仕切り：長方形の中心がある側のマスだけに収める
   const x = (r.x0 + r.x1) / 2;
   const z = (r.z0 + r.z1) / 2;
-  for (const d of b.def.dividers ?? []) {
+  // 端から端まで通っていない仕切りもあるので、いまの形がその仕切りの長さの範囲にかかるときだけ切る
+  const span = (pts: P2[], k: 0 | 1) => {
+    let lo = Infinity;
+    let hi = -Infinity;
+    for (const q of pts) {
+      lo = Math.min(lo, q[k]);
+      hi = Math.max(hi, q[k]);
+    }
+    return [lo, hi];
+  };
+  // 長い仕切りから順に（短い仕切りは、長い仕切りで切ったあとの形で判断する）
+  const divs = [...(b.def.dividers ?? [])].sort((p, q) => Math.max(q.w, q.d) - Math.max(p.w, p.d));
+  for (const d of divs) {
     const gap = 0.04;
+    if (poly.length < 3) break;
+    const [xlo, xhi] = span(poly, 0);
+    const [zlo, zhi] = span(poly, 1);
+    if (d.w > d.d) {
+      if (Math.min(xhi, d.x + d.w / 2) - Math.max(xlo, d.x - d.w / 2) < 0.3) continue;
+    } else if (Math.min(zhi, d.z + d.d / 2) - Math.max(zlo, d.z - d.d / 2) < 0.3) continue;
     if (d.w > d.d) {
       const edge = d.d / 2 + gap;
       poly = z >= d.z ? clipHalf(poly, 0, -1, -(d.z + edge)) : clipHalf(poly, 0, 1, d.z - edge);

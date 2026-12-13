@@ -289,12 +289,8 @@ export class Game {
     const hx = Math.max(-b.minX, b.maxX);
     const hz = Math.max(-b.minZ, b.maxZ);
 
-    // ごはんを敷く（松花堂は左下1マス、それ以外は左半分）
-    if (id === 'shokado') {
-      this.setRice({ x0: b.minX, x1: -0.25, z0: 0.25, z1: b.maxZ, h: 2.5 });
-    } else {
-      this.setRice({ x0: b.minX, x1: -0.4, z0: b.minZ, z1: b.maxZ, h: 2.5 });
-    }
+    // ごはんを敷く（遊ぶときと同じ場所）
+    this.setRice(this.defaultRice());
 
     // 弁当箱ごとの重ならない見本配置 [食材id, x, z, yawStep]
     const plan: [string, number, number, number][] =
@@ -333,18 +329,34 @@ export class Game {
                 ['tako', 4.4, 1.6, 1],
                 ['tomato', 6.8, 0, 0],
               ]
-            : [
-                // 定番パステル長方形
-                ['ume', -4.4, 0, 0],
-                ['karaage', 2.0, -2.8, 1],
-                ['karaage', 5.2, -2.6, 3],
-                ['tamago', 1.8, 2.6, 2],
-                ['broccoli', 4.8, 2.6, 0],
-                ['tomato', 6.8, 0.2, 0],
-                ['tako', 3.8, 0.1, 1],
-              ];
+            : id === 'konbini'
+              ? [
+                  // 左：ごはん＋梅干し・たくあん
+                  ['ume', -5.2, 1.5, 0],
+                  ['takuan', -5.0, 4.0, 1],
+                  // 右奥：焼き鮭＋唐揚げ
+                  ['salmon', 1.9, -3.2, 0],
+                  ['karaage', 6.6, -3.0, 1],
+                  // 右手前の小部屋：卵焼き／ナポリタン
+                  ['tamago', 1.0, 3.6, 2],
+                  ['napolitan', 6.1, 3.6, 0],
+                ]
+              : [
+                  // 定番パステル長方形
+                  ['ume', -4.4, 0, 0],
+                  ['karaage', 2.0, -2.8, 1],
+                  ['karaage', 5.2, -2.6, 3],
+                  ['tamago', 1.8, 2.6, 2],
+                  ['broccoli', 4.8, 2.6, 0],
+                  ['tomato', 6.8, 0.2, 0],
+                  ['tako', 3.8, 0.1, 1],
+                ];
 
-    for (const [foodId, rawX, rawZ, yaw] of plan) {
+    // 見本の配置は小さめの箱で決めたので、コンビニ弁当以外は箱の大きさに合わせて広げる
+    const k = id === 'konbini' ? 1 : 1.1;
+    for (const [foodId, px, pz, yaw] of plan) {
+      const rawX = px * k;
+      const rawZ = pz * k;
       const def = FOOD_BY_ID.get(foodId);
       if (!def) continue;
       let x = THREE.MathUtils.clamp(rawX, -hx * 0.85, hx * 0.85);
@@ -1465,11 +1477,14 @@ export class Game {
   /** はじめに敷くごはんの範囲 */
   defaultRice(): RiceRect {
     const b = this.bento.bounds;
-    const mx = (b.minX + b.maxX) / 2;
-    const mz = (b.minZ + b.maxZ) / 2;
-    return this.bento.def.dividers?.length
-      ? { x0: b.minX, x1: mx, z0: mz, z1: b.maxZ, h: 2.5 }
-      : { x0: b.minX, x1: mx, z0: b.minZ, z1: b.maxZ, h: 2.5 };
+    const r = this.bento.def.rice;
+    return {
+      x0: b.minX,
+      x1: r?.x1 ?? (b.minX + b.maxX) / 2,
+      z0: r?.z0 ?? b.minZ,
+      z1: b.maxZ,
+      h: 2.5,
+    };
   }
 
   /** ごはんの長方形を決める（はみ出しや小さすぎは直す） */

@@ -1,5 +1,5 @@
 // 開発用 URL スイッチ（本番ビルドには含まれない）
-//   ?box=pastel|wappa|shokado|alumi  … その弁当箱で即プレイ開始
+//   ?box=pastel|wappa|shokado|alumi|konbini … その弁当箱で即プレイ開始
 //   ?fill=20                          … ランダムに食材を落とす
 //   ?foods=tomato,rice                … fill で使う食材を限定
 //   ?finish                           … fill 後に自動で完成

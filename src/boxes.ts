@@ -17,6 +17,10 @@ export interface BoxDef {
   outline: (inset: number) => Pt[];
   material: () => THREE.Material;
   dividers?: { x: number; z: number; w: number; d: number }[];
+  /** はじめにごはんを敷く所：左端から x1 まで、奥は z0 から手前まで（無ければ左半分） */
+  rice?: { x1: number; z0?: number };
+  /** フタが透明なプラスチック（つまみ無し） */
+  clearLid?: boolean;
 }
 
 const FLOOR = 0.6;
@@ -55,9 +59,9 @@ export const BOXES: BoxDef[] = [
     id: 'pastel',
     name: '定番パステル長方形',
     desc: 'いちばん自由に詰められる、はじめての1箱に。',
-    depth: 4.4,
+    depth: 4.7,
     wall: 0.38,
-    outline: (i) => rrect(14.5 - 2 * i, 10 - 2 * i, Math.max(2.0 - i, 0.2)),
+    outline: (i) => rrect(16 - 2 * i, 11 - 2 * i, Math.max(2.1 - i, 0.2)),
     material: () =>
       new THREE.MeshPhysicalMaterial({
         color: '#f3c2b0',
@@ -71,9 +75,9 @@ export const BOXES: BoxDef[] = [
     id: 'wappa',
     name: '丸型わっぱ',
     desc: '木のぬくもり。角がないので丸い食材がころころ。',
-    depth: 4.0,
+    depth: 4.4,
     wall: 0.32,
-    outline: (i) => ellipse(6.4 - i, 6.4 - i),
+    outline: (i) => ellipse(7.1 - i, 7.1 - i),
     material: () => {
       const t = woodBandTexture();
       t.repeat.set(0.12, 0.12);
@@ -84,9 +88,9 @@ export const BOXES: BoxDef[] = [
     id: 'shokado',
     name: '仕切り付き松花堂',
     desc: '4マスに分かれていて、きれいに詰めやすい。',
-    depth: 4.2,
+    depth: 4.5,
     wall: 0.42,
-    outline: (i) => rrect(14 - 2 * i, 14 - 2 * i, Math.max(1.1 - i, 0.2)),
+    outline: (i) => rrect(15.4 - 2 * i, 15.4 - 2 * i, Math.max(1.2 - i, 0.2)),
     material: () =>
       new THREE.MeshPhysicalMaterial({
         color: '#a8322a',
@@ -96,19 +100,44 @@ export const BOXES: BoxDef[] = [
         clearcoatRoughness: 0.1,
       }),
     dividers: [
-      { x: 0, z: 0, w: 13.4, d: 0.35 },
-      { x: 0, z: 0, w: 0.35, d: 13.4 },
+      { x: 0, z: 0, w: 14.8, d: 0.35 },
+      { x: 0, z: 0, w: 0.35, d: 14.8 },
     ],
+    rice: { x1: 0, z0: 0 },
   },
   {
     id: 'alumi',
     name: '小判型アルミ',
     desc: 'レトロな細長い楕円。バランスよく並べるのは少し難しい。',
-    depth: 4.0,
+    depth: 4.3,
     wall: 0.22,
-    outline: (i) => ellipse(8.5 - i, 5 - i),
+    outline: (i) => ellipse(9.4 - i, 5.5 - i),
     material: () =>
       new THREE.MeshStandardMaterial({ color: '#e6e9ed', roughness: 0.32, metalness: 0.55 }),
+  },
+  {
+    id: 'konbini',
+    name: 'コンビニ弁当',
+    desc: '黒いプラ容器。ごはんの横に、おかずの小部屋が3つ。',
+    depth: 3.8,
+    wall: 0.16,
+    outline: (i) => rrect(19 - 2 * i, 13.5 - 2 * i, Math.max(0.9 - i, 0.15)),
+    material: () =>
+      new THREE.MeshPhysicalMaterial({
+        color: '#1d1d20',
+        roughness: 0.32,
+        metalness: 0,
+        clearcoat: 0.7,
+        clearcoatRoughness: 0.2,
+      }),
+    // 左：ごはん（横 7.5cm）／右：奥に横長の主菜、手前に小さな副菜 2 つ
+    dividers: [
+      { x: -1.6, z: 0, w: 0.3, d: 13.3 },
+      { x: 3.65, z: 0.6, w: 10.5, d: 0.3 },
+      { x: 3.6, z: 3.65, w: 0.3, d: 6.1 },
+    ],
+    rice: { x1: -1.6 },
+    clearLid: true,
   },
 ];
 
@@ -275,7 +304,18 @@ export function disposeBento(b: Bento, world: CANNON.World): void {
 /** フタ（底面が y=0） */
 export function buildLid(def: BoxDef): THREE.Group {
   const g = new THREE.Group();
-  const mat = def.material();
+  // コンビニ弁当は透明なフタ（中身が透けて見える）
+  const mat = def.clearLid
+    ? new THREE.MeshPhysicalMaterial({
+        color: '#f4f8fb',
+        roughness: 0.08,
+        metalness: 0,
+        clearcoat: 1,
+        transparent: true,
+        opacity: 0.28,
+        depthWrite: false,
+      })
+    : def.material();
   const rawGeo = new THREE.ExtrudeGeometry(toShape(def.outline(-def.wall - 0.12)), {
     depth: 0.5,
     bevelEnabled: true,
@@ -289,8 +329,9 @@ export function buildLid(def: BoxDef): THREE.Group {
   const geo = toCreasedNormals(rawGeo, Math.PI / 5);
   rawGeo.dispose();
   const lid = new THREE.Mesh(geo, mat);
-  lid.castShadow = lid.receiveShadow = true;
+  lid.castShadow = lid.receiveShadow = !def.clearLid;
   g.add(lid);
+  if (def.clearLid) return g;
   const knob = new THREE.Mesh(
     new RoundedBoxGeometry(3.2, 0.5, 1.4, 2, 0.24),
     new THREE.MeshStandardMaterial({ color: '#fff7ef', roughness: 0.4, metalness: 0 }),

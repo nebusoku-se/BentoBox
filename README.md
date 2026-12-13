@@ -19,7 +19,7 @@ npm run dev
 
 | パラメータ | 内容 |
 | --- | --- |
-| `?box=pastel\|wappa\|shokado\|alumi` | その弁当箱で即プレイ開始 |
+| `?box=pastel\|wappa\|shokado\|alumi\|konbini` | その弁当箱で即プレイ開始 |
 | `&fill=20` | ランダムに食材を 20 個落とす |
 | `&foods=tomato,rice` | fill で使う食材を限定 |
 | `&finish` | fill の後に自動で完成→採点 |
@@ -32,7 +32,7 @@ npm run dev
 | --- | --- |
 | `src/config.ts` | 調整値（上限数・重力・はみ出し判定など） |
 | `src/foods/` | 食材。`kit.ts`（型と共通の道具）、`body.ts`（物理）、`staple.ts` / `okazu.ts` / `side.ts` / `extra.ts` / `bentoya.ts`（お弁当屋さんの定番） / `cups.ts`（アルミカップ・しょうゆ入れ・ピック） / `toppings.ts`（カテゴリごとの定義）、`sauceShape.ts`（ソースの帯・水たまりの形）、`index.ts`（一覧） |
-| `src/boxes.ts` | 弁当箱 4 種の見た目と物理（壁・床・仕切り・フタ） |
+| `src/boxes.ts` | 弁当箱 5 種の見た目と物理（壁・床・仕切り・フタ） |
 | `src/game.ts` | 配置・着地予測・つまむ（置き直し）・戻す/進む・入力・カメラ・撮影 |
 | `src/placed.ts` | 箱に入っている食材 1 つ分（見た目と物理の組） |
 | `src/riceEditor.ts` | ごはんの段階：敷いたごはんと、大きさ・高さ・位置のつまみ |
