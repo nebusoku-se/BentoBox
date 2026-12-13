@@ -21,6 +21,8 @@ export interface BoxDef {
   rice?: { x1: number; z0?: number };
   /** フタが透明なプラスチック（つまみ無し） */
   clearLid?: boolean;
+  /** タイトルの見本弁当：[食材 id, x, z, 横回転の段数]（ごはんは rice の場所に敷く） */
+  sample: [string, number, number, number][];
 }
 
 const FLOOR = 0.6;
@@ -62,6 +64,16 @@ export const BOXES: BoxDef[] = [
     depth: 4.7,
     wall: 0.38,
     outline: (i) => rrect(16 - 2 * i, 11 - 2 * i, Math.max(2.1 - i, 0.2)),
+    sample: [
+      // 定番パステル長方形
+      ['ume', -4.8, 0.0, 0],
+      ['karaage', 2.2, -3.1, 1],
+      ['karaage', 5.7, -2.9, 3],
+      ['tamago', 2.0, 2.9, 2],
+      ['broccoli', 5.3, 2.9, 0],
+      ['tomato', 7.5, 0.2, 0],
+      ['tako', 4.2, 0.1, 1],
+    ],
     material: () =>
       new THREE.MeshPhysicalMaterial({
         color: '#f3c2b0',
@@ -78,6 +90,15 @@ export const BOXES: BoxDef[] = [
     depth: 4.4,
     wall: 0.32,
     outline: (i) => ellipse(7.1 - i, 7.1 - i),
+    sample: [
+      ['ume', -3.5, 0.0, 0],
+      ['karaage', 2.6, -3.3, 1],
+      ['karaage', 4.8, -1.3, 3],
+      ['tamago', 1.8, 1.5, 2],
+      ['broccoli', 4.4, 2.0, 0],
+      ['tomato', 2.2, 4.4, 0],
+      ['tako', 0.9, -4.6, 1],
+    ],
     material: () => {
       const t = woodBandTexture();
       t.repeat.set(0.12, 0.12);
@@ -91,6 +112,21 @@ export const BOXES: BoxDef[] = [
     depth: 4.5,
     wall: 0.42,
     outline: (i) => rrect(15.4 - 2 * i, 15.4 - 2 * i, Math.max(1.2 - i, 0.2)),
+    sample: [
+      // 左下：ごはん＋梅干し
+      ['ume', -4.0, 4.0, 0],
+      // 左上：焼き鮭＋卵焼き
+      ['salmon', -4.2, -5.1, 0],
+      ['tamago', -4.0, -2.0, 2],
+      // 右上：唐揚げ2個＋ブロッコリー
+      ['karaage', 2.6, -5.3, 1],
+      ['karaage', 5.5, -4.6, 3],
+      ['broccoli', 4.0, -2.0, 0],
+      // 右下：タコさん＋プチトマト2個
+      ['tako', 2.9, 4.0, 1],
+      ['tomato', 5.7, 2.6, 0],
+      ['tomato', 5.7, 5.3, 0],
+    ],
     material: () =>
       new THREE.MeshPhysicalMaterial({
         color: '#a8322a',
@@ -112,6 +148,14 @@ export const BOXES: BoxDef[] = [
     depth: 4.3,
     wall: 0.22,
     outline: (i) => ellipse(9.4 - i, 5.5 - i),
+    sample: [
+      ['ume', -4.6, 0.0, 0],
+      ['tamago', 1.3, -2.0, 2],
+      ['karaage', 4.6, -2.0, 1],
+      ['broccoli', 1.5, 2.0, 0],
+      ['tako', 4.8, 1.8, 1],
+      ['tomato', 7.5, 0.0, 0],
+    ],
     material: () =>
       new THREE.MeshStandardMaterial({ color: '#e6e9ed', roughness: 0.32, metalness: 0.55 }),
   },
@@ -122,6 +166,17 @@ export const BOXES: BoxDef[] = [
     depth: 3.8,
     wall: 0.16,
     outline: (i) => rrect(19 - 2 * i, 13.5 - 2 * i, Math.max(0.9 - i, 0.15)),
+    sample: [
+      // 左：ごはん＋梅干し・たくあん
+      ['ume', -5.2, 1.5, 0],
+      ['takuan', -5.0, 4.0, 1],
+      // 右奥：焼き鮭＋唐揚げ
+      ['salmon', 1.9, -3.2, 0],
+      ['karaage', 6.6, -3.0, 1],
+      // 右手前の小部屋：卵焼き／ナポリタン
+      ['tamago', 1.0, 3.6, 2],
+      ['napolitan', 6.1, 3.6, 0],
+    ],
     material: () =>
       new THREE.MeshPhysicalMaterial({
         color: '#1d1d20',

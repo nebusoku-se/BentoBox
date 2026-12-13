@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import {
+  sizes,
   memo,
   mesh,
   group,
@@ -107,7 +108,7 @@ export const STAPLE: FoodDef[] = [
     edible: true,
     mass: 2.6,
     pitch: 0.75,
-    variants: [{ label: 'ふつう' }, { label: '小さめ', scale: 0.8 }],
+    variants: sizes('小さめ', 0.8),
     shapes: () => {
       const { cy, bottom } = oniGeo();
       const c = (2.5 - 1.9 - 1.9) / 3;

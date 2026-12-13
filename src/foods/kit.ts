@@ -52,6 +52,11 @@ export interface FoodVariant {
   build?: () => THREE.Object3D;
 }
 
+/** よくある「ふつう／小さめ（大きめ）」の 2 択 */
+export function sizes(label: '小さめ' | '大きめ', scale: number): FoodVariant[] {
+  return [{ label: 'ふつう' }, { label, scale }];
+}
+
 // ---------- 小道具 ----------
 
 const cache = new Map<string, unknown>();

@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { strawberryTexture } from '../textures';
-import { memo, std, mesh, group, bumpify, starShape, puckGeo, type FoodDef } from './kit';
+import { sizes, memo, std, mesh, group, bumpify, starShape, puckGeo, type FoodDef } from './kit';
 
 /**
  * うさぎりんご：りんごの輪郭を回したくし切り。
@@ -142,7 +142,7 @@ export const EXTRA: FoodDef[] = [
     pitch: 1.4,
     // 倒れない薄い板。底に足を付けると、ごはんなどのそばに置けなかった
     upright: true,
-    variants: [{ label: 'ふつう' }, { label: '小さめ', scale: 0.7 }],
+    variants: sizes('小さめ', 0.7),
     shapes: () => [{ kind: 'box', half: [3, 1.5, 0.15] }],
     build: () => {
       const g = memo('g.baran', () => {

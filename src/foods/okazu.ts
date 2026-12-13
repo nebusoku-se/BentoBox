@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { friedTextures, hamburgTexture, salmonSkinTexture, salmonTexture } from '../textures';
 import {
+  sizes,
   memo,
   std,
   glossy,
@@ -54,7 +55,7 @@ export const OKAZU: FoodDef[] = [
     edible: true,
     mass: 1,
     pitch: 1.0,
-    variants: [{ label: 'ふつう' }, { label: '大きめ', scale: 1.25 }],
+    variants: sizes('大きめ', 1.25),
     shapes: () => [
       { kind: 'sphere', r: 1.12, pos: [-0.6, -0.17, 0.3] },
       { kind: 'sphere', r: 1.12, pos: [0.6, -0.17, 0.3] },
@@ -112,7 +113,7 @@ export const OKAZU: FoodDef[] = [
     edible: true,
     mass: 2,
     pitch: 0.8,
-    variants: [{ label: 'ふつう' }, { label: '小さめ', scale: 0.78 }],
+    variants: sizes('小さめ', 0.78),
     shapes: () => [
       { kind: 'prism', pts: ellipsePts(2.5, 2.2, 12), depth: 1.45, rot: [-Math.PI / 2, 0, 0] },
     ],
@@ -190,7 +191,7 @@ export const OKAZU: FoodDef[] = [
     edible: true,
     mass: 1.3,
     pitch: 1.05,
-    variants: [{ label: 'ふつう' }, { label: '大きめ', scale: 1.3 }],
+    variants: sizes('大きめ', 1.3),
     // 曲がった胴と、反ったしっぽ（1 つの箱だと、しっぽが判定の外へはみ出す）
     shapes: () => [
       { kind: 'box', half: [2.5, 0.85, 0.92], pos: [-0.5, 0, -0.04] },
@@ -238,7 +239,7 @@ export const OKAZU: FoodDef[] = [
     edible: true,
     mass: 1.8,
     pitch: 0.85,
-    variants: [{ label: 'ふつう' }, { label: '小さめ', scale: 0.75 }],
+    variants: sizes('小さめ', 0.75),
     shapes: () => [{ kind: 'box', half: [3.2, 0.68, 1.25] }],
     build: () => {
       // 写真の塩鮭の切り身：上側（皮側）はゆるいアーチ、左（背肉）は広くふっくら、
@@ -459,7 +460,7 @@ export const OKAZU: FoodDef[] = [
     edible: true,
     mass: 1.8,
     pitch: 0.85,
-    variants: [{ label: 'ふつう' }, { label: '小さめ', scale: 0.76 }],
+    variants: sizes('小さめ', 0.76),
     shapes: () => [{ kind: 'prism', pts: ellipsePts(2.55, 1.95, 12), depth: 1.7, rot: RX }],
     build: () => {
       const g = memo('g.korokke', () => {
@@ -510,7 +511,7 @@ export const OKAZU: FoodDef[] = [
     mass: 0.5,
     round: true,
     pitch: 1.2,
-    variants: [{ label: 'ふつう' }, { label: '小さめ', scale: 0.78 }],
+    variants: sizes('小さめ', 0.78),
     shapes: () => [{ kind: 'cyl', rt: 0.62, rb: 0.62, h: 3.4, seg: 10, rot: RZ }],
     build: () => {
       // x 方向の棒を、水平面内でゆるく曲げる

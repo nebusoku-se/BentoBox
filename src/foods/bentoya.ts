@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { friedTextures, noriTexture } from '../textures';
 import {
+  sizes,
   memo,
   std,
   glossy,
@@ -736,7 +737,7 @@ export const BENTOYA: FoodDef[] = [
     edible: true,
     mass: 1.5,
     pitch: 0.9,
-    variants: [{ label: 'ふつう' }, { label: '小さめ', scale: 0.78 }],
+    variants: sizes('小さめ', 0.78),
     shapes: () => [{ kind: 'box', half: [2.1, 0.6, 1.45] }],
     build: () => {
       // 甘酢にくぐらせたジューシーな鶏もも揚げ（タルタルはソースタブから好みでかける）
@@ -1026,7 +1027,7 @@ export const BENTOYA: FoodDef[] = [
     edible: true,
     mass: 0.8,
     pitch: 0.95,
-    variants: [{ label: 'ふつう' }, { label: '小さめ', scale: 0.75 }],
+    variants: sizes('小さめ', 0.75),
     shapes: () => [{ kind: 'cyl', rt: 1.3, rb: 1.65, h: 1.3, seg: 10 }],
     build: () => {
       const R = 1.55;
@@ -1149,7 +1150,7 @@ export const BENTOYA: FoodDef[] = [
     edible: true,
     mass: 0.4,
     pitch: 0.9,
-    variants: [{ label: 'ふつう' }, { label: '小さめ', scale: 0.75 }],
+    variants: sizes('小さめ', 0.75),
     shapes: () => [{ kind: 'box', half: [2.0, 0.4, 1.5], pos: [0, 0.05, 0] }],
     build: () => {
       const dome = { r: 1.95, h: 1.05, sz: 0.78 };

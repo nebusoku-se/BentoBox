@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { spiralTexture, tamagoSkinTexture } from '../textures';
-import { memo, std, glossy, mesh, group, bumpify, starShape, type FoodDef } from './kit';
+import { sizes, memo, std, glossy, mesh, group, bumpify, starShape, type FoodDef } from './kit';
 
 function lettuceGeo(): THREE.BufferGeometry {
   return memo('g.lettuce', () => {
@@ -62,7 +62,7 @@ export const SIDE: FoodDef[] = [
     edible: true,
     mass: 1.4,
     pitch: 0.95,
-    variants: [{ label: 'ふつう' }, { label: '小さめ', scale: 0.78 }],
+    variants: sizes('小さめ', 0.78),
     shapes: () => [{ kind: 'box', half: [1.3, 1.25, 1.7] }],
     build: () => {
       const g = memo('g.tamago', () => new RoundedBoxGeometry(2.6, 2.5, 3.4, 4, 0.55));
@@ -84,7 +84,7 @@ export const SIDE: FoodDef[] = [
     edible: true,
     mass: 0.7,
     pitch: 1.1,
-    variants: [{ label: 'ふつう' }, { label: '小さめ', scale: 0.78 }],
+    variants: sizes('小さめ', 0.78),
     shapes: () => [
       { kind: 'sphere', r: 1.2, pos: [0, 0.4, 0] },
       { kind: 'box', half: [0.38, 0.5, 0.38], pos: [0, -0.75, 0] },
@@ -287,7 +287,7 @@ export const SIDE: FoodDef[] = [
     edible: true,
     mass: 0.4,
     pitch: 0.9,
-    variants: [{ label: 'ふつう' }, { label: '小さめ', scale: 0.72 }],
+    variants: sizes('小さめ', 0.72),
     shapes: () => [{ kind: 'box', half: [2.9, 0.3, 2.0], pos: [0, 0.2, 0] }],
     build: () =>
       group(
@@ -310,7 +310,7 @@ export const SIDE: FoodDef[] = [
     edible: true,
     mass: 0.5,
     pitch: 1.1,
-    variants: [{ label: 'ふつう' }, { label: '小さめ', scale: 0.78 }],
+    variants: sizes('小さめ', 0.78),
     // ななめに切った 2 切れを並べたもの
     shapes: () => [{ kind: 'box', half: [1.9, 0.8, 1.7], pos: [0.05, 0, 0.09] }],
     build: () => {
@@ -423,7 +423,7 @@ export const SIDE: FoodDef[] = [
     edible: true,
     mass: 0.8,
     pitch: 0.9,
-    variants: [{ label: 'ふつう' }, { label: '小さめ', scale: 0.75 }],
+    variants: sizes('小さめ', 0.75),
     shapes: () => [{ kind: 'cyl', rt: 1.0, rb: 1.55, h: 1.5, seg: 10, pos: [0, 0.2, 0] }],
     build: () => {
       const g = memo('g.potesara', () => {
@@ -504,7 +504,7 @@ export const SIDE: FoodDef[] = [
     edible: true,
     mass: 0.5,
     pitch: 0.9,
-    variants: [{ label: 'ふつう' }, { label: '小さめ', scale: 0.75 }],
+    variants: sizes('小さめ', 0.75),
     shapes: () => [{ kind: 'cyl', rt: 0.75, rb: 1.08, h: 0.83, seg: 10, pos: [0.08, 0, -0.08] }],
     build: () => {
       const leaves = memo('g.hourenso', () => {

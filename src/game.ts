@@ -2,50 +2,19 @@ import * as THREE from 'three';
 import * as CANNON from 'cannon-es';
 import { CONFIG } from './config';
 import { createStage, type Stage } from './scene';
-import { BOXES, buildBento, buildLid, disposeBento, type Bento } from './boxes';
+import { BOXES, buildBento, buildLid, disposeBento, pointInPoly, type Bento } from './boxes';
 import { FOOD_BY_ID, makeBody, type FoodDef } from './foods';
 import { riceFootprint, type RiceRect } from './rice';
 import { RiceEditor } from './riceEditor';
 import { placedOf, type Placed } from './placed';
-import { DecoTool, type DecoPart } from './deco';
+import { DecoTool } from './deco';
 import * as sfx from './audio';
 import type { ScoreInput } from './scoring';
 import { measureBento } from './measure';
 import { animateLid, LID_TOTAL, type LidAnim } from './lid';
 import { Fx } from './fx';
 import { pressUnder, restoreAll } from './press';
-
-/** 戻す・進むの単位 */
-/** 置いた食材ひとつの位置と向き */
-type Pose = { p: Placed; pos: CANNON.Vec3; quat: CANNON.Quaternion };
-/** others：置く・置き直す直前の、ほかの食材の位置（戻すとき、はじかれた食材も元へ戻す） */
-type Move = {
-  kind: 'move';
-  p: Placed;
-  pos: CANNON.Vec3;
-  quat: CANNON.Quaternion;
-  others: Pose[];
-};
-/** 全消し：消す前の食材とソース・履歴をまるごと持っておき、「戻す」で元に戻す */
-type Wipe = { kind: 'reset'; placed: Placed[]; poses: Pose[]; history: Action[] };
-type Action =
-  | { kind: 'food'; p: Placed; others: Pose[] }
-  | { kind: 'deco'; def: FoodDef; parts: DecoPart[] }
-  | Move
-  | Wipe;
-type RedoItem =
-  | {
-      kind: 'food';
-      p: Placed;
-      def: FoodDef;
-      obj: THREE.Object3D;
-      pos: CANNON.Vec3;
-      quat: CANNON.Quaternion;
-      others: Pose[];
-    }
-  | { kind: 'deco'; def: FoodDef; parts: DecoPart[] }
-  | Move
-  | { kind: 'reset' };
+import { History } from './history';
 
 export type Mode = 'title' | 'play' | 'shoot' | 'result';
 
@@ -204,8 +173,7 @@ export class Game {
       decoParent: (body) => this.decoParent(body),
       pointerHit: (e) => this.pointerHit(e),
       commit: (def, parts) => {
-        this.history.push({ kind: 'deco', def, parts });
-        this.redoStack = [];
+        this.history.record({ kind: 'deco', def, parts });
         this.onChange?.();
       },
     });
@@ -285,78 +253,13 @@ export class Game {
     this.sampleQueue = [];
     this.sampleTimer = 0.08;
     const b = this.bento.bounds;
-    const id = this.bento.def.id;
     const hx = Math.max(-b.minX, b.maxX);
     const hz = Math.max(-b.minZ, b.maxZ);
 
     // ごはんを敷く（遊ぶときと同じ場所）
     this.setRice(this.defaultRice());
 
-    // 弁当箱ごとの重ならない見本配置 [食材id, x, z, yawStep]
-    const plan: [string, number, number, number][] =
-      id === 'shokado'
-        ? [
-            // 左下：ごはん＋梅干し
-            ['ume', -3.6, 3.6, 0],
-            // 左上：焼き鮭＋卵焼き
-            ['salmon', -3.8, -4.6, 0],
-            ['tamago', -3.6, -1.8, 2],
-            // 右上：唐揚げ2個＋ブロッコリー
-            ['karaage', 2.4, -4.8, 1],
-            ['karaage', 5.0, -4.2, 3],
-            ['broccoli', 3.6, -1.8, 0],
-            // 右下：タコさん＋プチトマト2個
-            ['tako', 2.6, 3.6, 1],
-            ['tomato', 5.2, 2.4, 0],
-            ['tomato', 5.2, 4.8, 0],
-          ]
-        : id === 'wappa'
-          ? [
-              ['ume', -3.2, 0, 0],
-              ['karaage', 2.4, -3.0, 1],
-              ['karaage', 4.4, -1.2, 3],
-              ['tamago', 1.6, 1.4, 2],
-              ['broccoli', 4.0, 1.8, 0],
-              ['tomato', 2.0, 4.0, 0],
-              ['tako', 0.8, -4.2, 1],
-            ]
-          : id === 'alumi'
-            ? [
-                ['ume', -4.2, 0, 0],
-                ['tamago', 1.2, -1.8, 2],
-                ['karaage', 4.2, -1.8, 1],
-                ['broccoli', 1.4, 1.8, 0],
-                ['tako', 4.4, 1.6, 1],
-                ['tomato', 6.8, 0, 0],
-              ]
-            : id === 'konbini'
-              ? [
-                  // 左：ごはん＋梅干し・たくあん
-                  ['ume', -5.2, 1.5, 0],
-                  ['takuan', -5.0, 4.0, 1],
-                  // 右奥：焼き鮭＋唐揚げ
-                  ['salmon', 1.9, -3.2, 0],
-                  ['karaage', 6.6, -3.0, 1],
-                  // 右手前の小部屋：卵焼き／ナポリタン
-                  ['tamago', 1.0, 3.6, 2],
-                  ['napolitan', 6.1, 3.6, 0],
-                ]
-              : [
-                  // 定番パステル長方形
-                  ['ume', -4.4, 0, 0],
-                  ['karaage', 2.0, -2.8, 1],
-                  ['karaage', 5.2, -2.6, 3],
-                  ['tamago', 1.8, 2.6, 2],
-                  ['broccoli', 4.8, 2.6, 0],
-                  ['tomato', 6.8, 0.2, 0],
-                  ['tako', 3.8, 0.1, 1],
-                ];
-
-    // 見本の配置は小さめの箱で決めたので、コンビニ弁当以外は箱の大きさに合わせて広げる
-    const k = id === 'konbini' ? 1 : 1.1;
-    for (const [foodId, px, pz, yaw] of plan) {
-      const rawX = px * k;
-      const rawZ = pz * k;
+    for (const [foodId, rawX, rawZ, yaw] of this.bento.def.sample) {
       const def = FOOD_BY_ID.get(foodId);
       if (!def) continue;
       let x = THREE.MathUtils.clamp(rawX, -hx * 0.85, hx * 0.85);
@@ -512,89 +415,44 @@ export class Game {
     return this.placed.length >= CONFIG.maxFoods;
   }
 
-  /** 置いた順の履歴（食材とソース・薬味）と、「戻す」で取り消したもの */
-  private history: Action[] = [];
-
-  private decoParts(): DecoPart[] {
-    const parts: DecoPart[] = [];
-    for (const a of this.history) if (a.kind === 'deco') parts.push(...a.parts);
-    return parts;
-  }
+  /** 戻す・進む（置いた順の記録） */
+  private history = new History({
+    placed: () => this.placed,
+    setPlaced: (v) => (this.placed = v),
+    full: () => this.full,
+    revive: (def, obj, pos, quat) => this.revive(def, obj, pos, quat),
+    detach: (p) => this.removePlaced(p),
+    attach: (p) => {
+      this.world.addBody(p.body);
+      this.stage.scene.add(p.obj);
+    },
+    wakeAll: () => this.wakeAll(),
+    stopDeco: () => this.deco.clear(),
+  });
 
   private pressDeco(p: Placed): void {
-    const parts = this.decoParts();
+    const parts = this.history.decoParts();
     if (parts.length) pressUnder(p.body, p.obj, parts);
   }
 
   /** 食材が外れた・動いたとき：押しつぶしたソースを元の形に戻し、いま箱にある食材で押し直す */
   private repress(): void {
-    const parts = this.decoParts();
+    const parts = this.history.decoParts();
     if (!parts.length) return;
     restoreAll(parts);
     for (const p of this.placed) pressUnder(p.body, p.obj, parts);
   }
-  private redoStack: RedoItem[] = [];
-
   get canUndo(): boolean {
-    return this.history.length > 0;
+    return this.history.canUndo;
   }
 
   get canRedo(): boolean {
-    return this.redoStack.length > 0;
-  }
-
-  /** p 以外の置いた食材の、いまの位置と向き */
-  private posesExcept(p: Placed | null): Pose[] {
-    return this.placed
-      .filter((q) => q !== p)
-      .map((q) => ({ p: q, pos: q.body.position.clone(), quat: q.body.quaternion.clone() }));
-  }
-
-  /** 記録した位置へ戻す（もう箱にない食材は飛ばす） */
-  private applyPoses(poses: Pose[]): void {
-    for (const { p, pos, quat } of poses) {
-      if (!this.placed.includes(p)) continue;
-      const b = p.body;
-      b.position.copy(pos);
-      b.quaternion.copy(quat);
-      b.velocity.setZero();
-      b.angularVelocity.setZero();
-      p.obj.position.set(pos.x, pos.y, pos.z);
-      p.obj.quaternion.set(quat.x, quat.y, quat.z, quat.w);
-    }
+    return this.history.canRedo;
   }
 
   undo(): void {
     this.putBack();
-    const a = this.history.pop();
-    if (!a) return;
-    if (a.kind === 'reset') {
-      this.restoreWipe(a);
-      this.redoStack.push({ kind: 'reset' });
-    } else if (a.kind === 'move') {
-      const after = this.posesExcept(a.p);
-      const back = this.swapMove(a);
-      this.applyPoses(a.others);
-      this.redoStack.push({ ...back, others: after });
-    } else if (a.kind === 'food') {
-      const i = this.placed.indexOf(a.p);
-      if (i >= 0) this.placed.splice(i, 1);
-      this.redoStack.push({
-        kind: 'food',
-        p: a.p,
-        def: a.p.def,
-        obj: a.p.obj,
-        pos: a.p.body.position.clone(),
-        quat: a.p.body.quaternion.clone(),
-        others: this.posesExcept(a.p),
-      });
-      this.removePlaced(a.p);
-      this.applyPoses(a.others);
-      this.wakeAll();
-    } else {
-      for (const pt of a.parts) pt.parent.remove(pt.mesh);
-      this.redoStack.push(a);
-    }
+    if (!this.history.undo()) return;
     sfx.undo();
     this.onChange?.();
   }
@@ -602,104 +460,35 @@ export class Game {
   /** 戻したものを、戻す前の位置・向きに置き直す（食材にかかったソースも一緒に戻る） */
   redo(): void {
     this.putBack();
-    const r = this.redoStack.pop();
-    if (!r) return;
-    if (r.kind === 'reset') {
-      this.wipe();
-    } else if (r.kind === 'move') {
-      if (!this.placed.includes(r.p)) return;
-      const before = this.posesExcept(r.p);
-      const back = this.swapMove(r);
-      this.applyPoses(r.others);
-      this.history.push({ ...back, others: before });
-    } else if (r.kind === 'food') {
-      if (this.full) {
-        this.redoStack.push(r);
-        return;
-      }
-      const body = makeBody(r.def, this.foodMat);
-      body.position.copy(r.pos);
-      body.quaternion.copy(r.quat);
-      this.world.addBody(body);
-      r.obj.position.set(r.pos.x, r.pos.y, r.pos.z);
-      r.obj.quaternion.set(r.quat.x, r.quat.y, r.quat.z, r.quat.w);
-      this.stage.scene.add(r.obj);
-      const before = this.posesExcept(null);
-      this.applyPoses(r.others);
-      const np = this.addPlaced(r.def, r.obj, body);
-      this.history.push({ kind: 'food', p: np, others: before });
-      // 置き直しの「進む」は、新しく作り直した方を動かす
-      for (const m of this.redoStack) {
-        if (m.kind === 'move' && m.p === r.p) m.p = np;
-        if (m.kind === 'move' || m.kind === 'food')
-          for (const o of m.others) if (o.p === r.p) o.p = np;
-      }
-      this.wakeAll();
-    } else {
-      for (const pt of r.parts) pt.parent.add(pt.mesh);
-      this.history.push(r);
-    }
+    if (!this.history.redo()) return;
     sfx.select();
     this.onChange?.();
   }
 
-  /** 置き直しを入れ替える（戻す・進むの両方で使う）。逆向きの記録を返す */
-  private swapMove(m: Move): Move {
-    const b = m.p.body;
-    const back: Move = {
-      kind: 'move',
-      p: m.p,
-      pos: b.position.clone(),
-      quat: b.quaternion.clone(),
-      others: [],
-    };
-    b.position.copy(m.pos);
-    b.quaternion.copy(m.quat);
-    b.velocity.setZero();
-    b.angularVelocity.setZero();
-    this.wakeAll();
-    return back;
+  /** 進む：外した食材を、新しい体で指定の位置に置き直す */
+  private revive(
+    def: FoodDef,
+    obj: THREE.Object3D,
+    pos: CANNON.Vec3,
+    quat: CANNON.Quaternion,
+  ): Placed {
+    const body = makeBody(def, this.foodMat);
+    body.position.copy(pos);
+    body.quaternion.copy(quat);
+    this.world.addBody(body);
+    obj.position.set(pos.x, pos.y, pos.z);
+    obj.quaternion.set(quat.x, quat.y, quat.z, quat.w);
+    this.stage.scene.add(obj);
+    return this.addPlaced(def, obj, body);
   }
 
   /** 全消し（「戻す」で元に戻せる） */
   reset(): void {
     this.putBack();
-    if (this.placed.length === 0 && !this.history.some((a) => a.kind === 'deco')) return;
-    this.wipe();
-    this.redoStack = [];
+    if (!this.history.canWipe) return;
+    this.history.wipeAsNew();
     sfx.whoosh();
     this.onChange?.();
-  }
-
-  /** 食材とソースを箱から外し、あとで戻せるように履歴へまとめて積む */
-  private wipe(): void {
-    this.deco.clear();
-    const wipe: Wipe = {
-      kind: 'reset',
-      placed: this.placed,
-      poses: this.posesExcept(null),
-      history: this.history,
-    };
-    for (const a of this.history) {
-      if (a.kind === 'deco') for (const pt of a.parts) pt.parent.remove(pt.mesh);
-    }
-    for (const p of this.placed) this.removePlaced(p);
-    this.placed = [];
-    this.history = [wipe];
-  }
-
-  private restoreWipe(w: Wipe): void {
-    this.placed = [...w.placed];
-    for (const p of this.placed) {
-      this.world.addBody(p.body);
-      this.stage.scene.add(p.obj);
-    }
-    this.applyPoses(w.poses);
-    this.history = w.history;
-    for (const a of this.history) {
-      if (a.kind === 'deco') for (const pt of a.parts) pt.parent.add(pt.mesh);
-    }
-    this.wakeAll();
   }
 
   /** 指定位置に食材を落とす（開発用・自動テスト用にも使う） */
@@ -805,10 +594,10 @@ export class Game {
     body.quaternion.set(q.x, q.y, q.z, q.w);
     g.quaternion.copy(q);
     body.velocity.set(0, -6, 0);
-    const others = this.posesExcept(null);
+    const others = this.history.posesExcept(null);
     this.world.addBody(body);
-    this.history.push({ kind: 'food', p: this.addPlaced(def, g, body), others });
-    this.redoStack = []; // 新しく置いたら「進む」はできなくなる
+    // 新しく置いたら「進む」はできなくなる
+    this.history.record({ kind: 'food', p: this.addPlaced(def, g, body), others });
     // 次のゴースト：落ちた食材が収まるまで少し隠す
     this.ghost = def.build();
     this.ghost.visible = false;
@@ -888,14 +677,13 @@ export class Game {
     b.wakeUp();
     g.quaternion.copy(q);
     this.placed.push(h.p);
-    this.history.push({
+    this.history.record({
       kind: 'move',
       p: h.p,
       pos: h.pos,
       quat: h.quat,
-      others: this.posesExcept(h.p),
+      others: this.history.posesExcept(h.p),
     });
-    this.redoStack = [];
     this.endHold();
     this.onChange?.();
     return true;
@@ -922,8 +710,7 @@ export class Game {
     const h = this.held;
     if (!h) return;
     h.p.obj.removeFromParent();
-    this.history = this.history.filter((a) => !('p' in a && a.p === h.p));
-    this.redoStack = this.redoStack.filter((a) => !('p' in a && a.p === h.p));
+    this.history.forget(h.p);
     this.endHold();
     this.wakeAll();
   }
@@ -970,13 +757,9 @@ export class Game {
     if (this.held) this.discardHeld();
     this.deco.clear();
     // 箱やごはんにかけたソースも片づける（食材にかけた分は食材と一緒に消える）
-    for (const a of this.history) {
-      if (a.kind === 'deco') for (const pt of a.parts) pt.parent.remove(pt.mesh);
-    }
+    this.history.clear();
     for (const p of this.placed) this.removePlaced(p);
     this.placed = [];
-    this.history = [];
-    this.redoStack = [];
   }
 
   /** 食材が外れた・動いたあと：みんなを起こし、押しつぶしたソースも置き直す */
@@ -1404,7 +1187,7 @@ export class Game {
       return this.bento.contains(c.x, c.z, 0.3) && c.y > this.bento.floorTop - 0.3;
     };
     const out: { def: FoodDef; inside: boolean }[] = [];
-    for (const a of this.history) {
+    for (const a of this.history.actions) {
       if (a.kind !== 'deco') continue;
       const liveParts = a.parts.filter((pt) => attached(pt.mesh));
       if (!liveParts.length) continue;
@@ -1450,19 +1233,10 @@ export class Game {
     const poly = r ? riceFootprint(this.bento, r) : null;
     if (!r || !poly) return;
     const top = this.bento.floorTop + r.h;
-    const inside = (x: number, z: number) => {
-      let c = false;
-      for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
-        const [xi, zi] = poly[i];
-        const [xj, zj] = poly[j];
-        if (zi > z !== zj > z && x < ((xj - xi) * (z - zi)) / (zj - zi) + xi) c = !c;
-      }
-      return c;
-    };
     const box = new THREE.Box3();
     for (const p of this.placed) {
       const c = p.body.position;
-      if (!inside(c.x, c.z)) continue;
+      if (!pointInPoly(poly, c.x, c.z)) continue;
       p.obj.updateMatrixWorld(true);
       box.setFromObject(p.obj);
       if (box.min.y >= top - 0.15) continue;
