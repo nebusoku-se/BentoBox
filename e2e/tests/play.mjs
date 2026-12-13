@@ -49,6 +49,40 @@ export const tests = {
     await page.close();
   },
 
+  async '回転の 0° は弁当箱が基準（カメラを回しても同じ向き）、0°に戻すで戻る'({ browser, base }) {
+    const page = await openBox(browser, base);
+    await tapFood(page, 'エビフライ');
+    await click(page, 'rotate');
+    await click(page, 'tilt');
+    await click(page, 'tilt');
+    const quat = () =>
+      page.evaluate(() =>
+        window.dev.game
+          .ghostQuat()
+          .toArray()
+          .map((v) => Math.round(v * 1000) / 1000),
+      );
+    const front = await quat();
+    await page.evaluate(() => {
+      const g = window.dev.game;
+      g.cam.yaw = g.camGoal.yaw = 0.6;
+    });
+    assert.deepEqual(await quat(), front, 'カメラの向きで食材の向きが変わる');
+    const arrow = await page.evaluate(() => window.dev.game.rotArrows.pitch.visible);
+    assert.ok(arrow, '縦回転の矢印が出ていない');
+    await click(page, 'rot-reset');
+    assert.deepEqual(
+      await page.evaluate(() => [window.dev.game.rotationDeg, window.dev.game.pitchDeg]),
+      [0, 0],
+    );
+    assert.ok(
+      await page.evaluate(() => document.getElementById('rot-reset').disabled),
+      '0°なのに「0°に戻す」が押せる',
+    );
+    noErrors(page);
+    await page.close();
+  },
+
   async '完成→つづきで、持っていた食材を持ち直す'({ browser, base }) {
     const page = await openBox(browser, base);
     await drop(page, 'karaage', 3, 0);

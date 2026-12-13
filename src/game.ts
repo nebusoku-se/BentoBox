@@ -77,6 +77,10 @@ export class Game {
   private ghostXZ: { x: number; z: number } | null = null;
   /** 横回転（縦軸まわり）と縦回転（横軸まわり）の段数。1 段 = 45° */
   private yawStep = 0;
+  /** 回した向きを見せる矢印（横回転用・縦回転用） */
+  private rotArrows = { yaw: makeRotArrow('yaw'), pitch: makeRotArrow('pitch') };
+  private rotArrowUntil = 0;
+  private rotArrowKind: 'yaw' | 'pitch' = 'yaw';
   private pitchStep = 0;
   /** ゴーストの向きの目標（表示はここへ滑らかに回る） */
   private ghostTarget = new THREE.Quaternion();
@@ -160,6 +164,7 @@ export class Game {
     this.marker.renderOrder = 2;
     this.marker.visible = false;
     this.stage.scene.add(this.marker);
+    this.stage.scene.add(this.rotArrows.yaw, this.rotArrows.pitch);
 
     const dotGeo = new THREE.SphereGeometry(0.13, 8, 6);
     for (let i = 0; i < 8; i++) this.guide.add(new THREE.Mesh(dotGeo, this.guideDotMat));
@@ -382,25 +387,63 @@ export class Game {
     return Math.round((this.pitchStep * CONFIG.rotateStep * 180) / Math.PI);
   }
 
-  /** 回転を 0° に戻す（別の食材を選んだとき） */
+  /** 回転を 0° に戻す（別の食材を選んだとき・リセットボタン） */
   resetRotation(): void {
     this.yawStep = 0;
     this.pitchStep = 0;
     this.refreshGhost();
   }
 
-  /** 横回転：縦軸まわりに 45° */
+  get rotated(): boolean {
+    return this.yawStep !== 0 || this.pitchStep !== 0;
+  }
+
+  /** 横回転：縦軸まわりに 45°（上から見て反時計まわり） */
   rotate(): void {
     this.yawStep = (this.yawStep + 1) % 8;
     sfx.click();
     this.refreshGhost();
+    this.showRotArrow('yaw');
   }
 
-  /** 縦回転：横軸まわりに 45° */
+  /** 縦回転：弁当箱の奥行き方向の軸まわりに 45° */
   rotateVertical(): void {
     this.pitchStep = (this.pitchStep + 1) % 8;
     sfx.click();
     this.refreshGhost();
+    this.showRotArrow('pitch');
+  }
+
+  private showRotArrow(kind: 'yaw' | 'pitch'): void {
+    this.rotArrowKind = kind;
+    this.rotArrowUntil = this.time + 1.1;
+  }
+
+  /** 回転の矢印を、浮かんでいる食材のまわりに出して少しずつ消す */
+  private updateRotArrows(): void {
+    const left = this.rotArrowUntil - this.time;
+    const g = this.ghost;
+    for (const kind of ['yaw', 'pitch'] as const) {
+      const a = this.rotArrows[kind];
+      const on = kind === this.rotArrowKind && left > 0 && !!g?.visible && this.mode === 'play';
+      a.visible = on;
+      if (!on || !g) continue;
+      const bb = new THREE.Box3().setFromObject(g);
+      const size = bb.getSize(new THREE.Vector3());
+      const r = Math.max(size.x, size.y, size.z) * 0.62 + 0.6;
+      bb.getCenter(a.position);
+      a.scale.setScalar(r);
+      // 矢印の頭が回る向きへ少し進んでいくように見せる
+      const t = 1 - left / 1.1;
+      if (kind === 'yaw') a.rotation.set(0, t * 0.5, 0);
+      else {
+        // 縦回転の輪は上から見ると潰れて横回転と見分けにくいので、カメラの方へ起こして丸く見せる
+        a.rotation.set(-this.cam.pitch, 0, 0);
+        a.children[0].rotation.z = t * 0.5;
+      }
+      const m = a.userData.mat as THREE.MeshBasicMaterial;
+      m.opacity = Math.min(1, left / 0.35) * 0.95;
+    }
   }
 
   private refreshGhost(): void {
@@ -514,10 +557,9 @@ export class Game {
       this.yawStep * CONFIG.rotateStep,
     );
     if (this.pitchStep) {
-      // 縦回転は、画面の奥行き方向（カメラに向かう水平な軸）まわり。
-      // 画面の上で時計の針のように回るので、俵むすびなどの棒も縦に立てられる
-      const a = this.cam.yaw;
-      const axis = new THREE.Vector3(Math.sin(a), 0, Math.cos(a));
+      // 縦回転は、弁当箱の奥行き方向（手前から奥へ）の軸まわり。
+      // カメラを回していても、0°や45°は弁当箱に対していつも同じ向きになる
+      const axis = new THREE.Vector3(0, 0, 1);
       q.premultiply(
         new THREE.Quaternion().setFromAxisAngle(axis, this.pitchStep * CONFIG.rotateStep),
       );
@@ -1108,6 +1150,7 @@ export class Game {
       const m = this.marker.material as THREE.MeshBasicMaterial;
       m.opacity = 0.6 + Math.sin(this.time * 6) * 0.25;
     }
+    this.updateRotArrows();
     // 着地予測の影と点線
     const guideOn = !!this.ghost?.visible && this.marker.visible && this.mode === 'play';
     if (this.landing) this.landing.visible = guideOn;
@@ -1288,4 +1331,32 @@ export class Game {
   snapCamera(): void {
     Object.assign(this.cam, this.camGoal);
   }
+}
+
+/**
+ * 回転の向きを示す矢印（3/4 周の輪＋矢じり）。半径 1 で作り、食材の大きさに合わせて拡大する。
+ * 輪は XY 面で +Z 軸まわりに正の向きへ進む。横回転用は +Y 軸まわりになるよう寝かせる
+ */
+function makeRotArrow(kind: 'yaw' | 'pitch'): THREE.Group {
+  const mat = new THREE.MeshBasicMaterial({
+    color: '#ff8a3d',
+    transparent: true,
+    depthTest: false,
+    depthWrite: false,
+  });
+  const arc = Math.PI * 1.5;
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(1, 0.06, 8, 48, arc), mat);
+  const head = new THREE.Mesh(new THREE.ConeGeometry(0.2, 0.42, 16), mat);
+  // 輪の終わりに、進む向き（接線）へ矢じりを向ける
+  head.position.set(Math.cos(arc), Math.sin(arc), 0);
+  head.rotation.z = arc;
+  const inner = new THREE.Group();
+  inner.add(ring, head);
+  if (kind === 'yaw') inner.rotation.x = -Math.PI / 2;
+  const g = new THREE.Group();
+  g.add(inner);
+  g.traverse((o) => (o.renderOrder = 5));
+  g.visible = false;
+  g.userData.mat = mat;
+  return g;
 }

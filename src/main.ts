@@ -269,6 +269,7 @@ function updateHud(): void {
   $<HTMLButtonElement>('tilt').disabled = !rotatable;
   $('rotate').querySelector('span')!.textContent = `横 ${game.rotationDeg}°`;
   $('tilt').querySelector('span')!.textContent = `縦 ${game.pitchDeg}°`;
+  $<HTMLButtonElement>('rot-reset').disabled = !rotatable || !game.rotated;
   $('cam-reset').classList.toggle('hidden', game.mode !== 'play' || !game.isCameraMoved);
 
   // 5色のチップ
@@ -354,6 +355,10 @@ $('rotate').addEventListener('click', () => {
 });
 $('tilt').addEventListener('click', () => {
   game.rotateVertical();
+  updateHud();
+});
+$('rot-reset').addEventListener('click', () => {
+  game.resetRotation();
   updateHud();
 });
 $('finish').addEventListener('click', () => finish());

@@ -153,18 +153,23 @@
         <div id="cancel-zone">ここで離すとやめる</div>
         <div class="tools">
           <button id="rotate" class="tool-btn" aria-label="横回転">
+            <!-- 上から見て反時計まわり：手前が左から右へ動く -->
             <svg viewBox="0 0 24 24">
-              <path d="M20 12c0 2.2-3.6 4-8 4s-8-1.8-8-4 3.6-4 8-4c2 0 3.8.4 5.2 1" />
-              <path d="M18 6l-.8 3 3 .6" />
+              <path d="M20 12c0-2.8-3.6-5-8-5s-8 2.2-8 5 3.6 5 8 5h1.5" />
+              <path class="head" d="M11.8 14.2 15 17l-3.2 2.8z" />
             </svg>
             <span>横 0°</span>
           </button>
           <button id="tilt" class="tool-btn" aria-label="縦回転">
+            <!-- 画面の上で反時計まわり -->
             <svg viewBox="0 0 24 24">
-              <path d="M12 4c2.2 0 4 3.6 4 8s-1.8 8-4 8-4-3.6-4-8c0-2 .4-3.8 1-5.2" />
-              <path d="M6 6l3 .8.6-3" />
+              <path d="M19 12a7 7 0 1 0-7 7h1.5" />
+              <path class="head" d="M11.8 16.2 15 19l-3.2 2.8z" />
             </svg>
             <span>縦 0°</span>
+          </button>
+          <button id="rot-reset" class="tool-btn small" aria-label="回転を0°に戻す">
+            <span>0°に戻す</span>
           </button>
         </div>
       </div>
