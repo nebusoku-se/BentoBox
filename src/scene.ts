@@ -26,7 +26,7 @@ export function createStage(canvas: HTMLCanvasElement): Stage {
   scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
   scene.environmentIntensity = 0.3;
 
-  const camera = new THREE.PerspectiveCamera(32, 1, 1, 400);
+  const camera = new THREE.PerspectiveCamera(32, 1, 6, 320);
 
   scene.add(new THREE.HemisphereLight('#fff4e6', '#c9a882', 0.75));
   const sun = new THREE.DirectionalLight('#fff1dc', 3.0);

@@ -426,10 +426,11 @@ export const BENTOYA: FoodDef[] = [
     colors: {},
     amount: 0,
     edible: true,
-    mass: 0.1,
+    mass: 0.3,
     pitch: 1.2,
-    // 薄すぎると床を突き抜けるので、当たり判定は少し厚め。見た目は判定の真ん中（上に重い物が乗って少し沈んでも、ごはんに埋もれない）
-    shapes: () => [{ kind: 'box', half: [3.2, 0.09, 2.2] }],
+    // 薄すぎると床を突き抜け、重い物が乗るとごはんが透けるので、当たり判定は厚め。
+    // 見た目は判定の上寄り（上に物が乗って少し沈んでも、ごはんに埋もれない）
+    shapes: () => [{ kind: 'box', half: [3.2, 0.13, 2.2] }],
     build: () => {
       const g = memo('g.norisheet', () => {
         const p = new THREE.PlaneGeometry(6.4, 4.4, 40, 28);
@@ -443,7 +444,7 @@ export const BENTOYA: FoodDef[] = [
           const x = a.getX(i);
           const z = a.getZ(i);
           // ごはんに貼りついた、わずかなしわ
-          a.setY(i, 0.07 + 0.03 * Math.sin(x * 2.3 + z * 1.1) * Math.sin(z * 3.1 - x * 0.7));
+          a.setY(i, 0.09 + 0.02 * Math.sin(x * 2.3 + z * 1.1) * Math.sin(z * 3.1 - x * 0.7));
           const k = 0.5 + 0.5 * Math.sin(x * 9.1 + z * 7.3) * Math.sin(z * 11.7 - x * 5.3);
           c.copy(base).lerp(hi, k * 0.6);
           cols.push(c.r, c.g, c.b);
@@ -459,7 +460,12 @@ export const BENTOYA: FoodDef[] = [
             const map = noriTexture();
             map.repeat.set(2, 1.5);
             // 色は海苔の模様に任せる（頂点色も濃い緑なので、掛け合わせると真っ黒になる）
-            return std('#ffffff', 0.44, { map, side: THREE.DoubleSide });
+            const m = std('#ffffff', 0.44, { map, side: THREE.DoubleSide });
+            // ごはんとの間がわずかなので、奥行きの比べ合いで少しだけ手前に寄せる（点々のちらつき防止）
+            m.polygonOffset = true;
+            m.polygonOffsetFactor = -1;
+            m.polygonOffsetUnits = -4;
+            return m;
           }),
         ),
       );

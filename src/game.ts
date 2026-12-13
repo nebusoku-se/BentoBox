@@ -13,7 +13,7 @@ import type { ScoreInput } from './scoring';
 import { measureBento } from './measure';
 import { animateLid, LID_TOTAL, type LidAnim } from './lid';
 import { Fx } from './fx';
-import { pressUnder } from './press';
+import { pressUnder, restoreAll } from './press';
 
 /** 戻す・進むの単位 */
 /** 置いた食材ひとつの位置と向き */
@@ -493,10 +493,23 @@ export class Game {
   /** 置いた順の履歴（食材とソース・薬味）と、「戻す」で取り消したもの */
   private history: Action[] = [];
 
-  private pressDeco(p: Placed): void {
+  private decoParts(): DecoPart[] {
     const parts: DecoPart[] = [];
     for (const a of this.history) if (a.kind === 'deco') parts.push(...a.parts);
+    return parts;
+  }
+
+  private pressDeco(p: Placed): void {
+    const parts = this.decoParts();
     if (parts.length) pressUnder(p.body, p.obj, parts);
+  }
+
+  /** 食材が外れた・動いたとき：押しつぶしたソースを元の形に戻し、いま箱にある食材で押し直す */
+  private repress(): void {
+    const parts = this.decoParts();
+    if (!parts.length) return;
+    restoreAll(parts);
+    for (const p of this.placed) pressUnder(p.body, p.obj, parts);
   }
   private redoStack: RedoItem[] = [];
 
@@ -944,8 +957,10 @@ export class Game {
     this.redoStack = [];
   }
 
+  /** 食材が外れた・動いたあと：みんなを起こし、押しつぶしたソースも置き直す */
   private wakeAll(): void {
     for (const p of this.placed) p.body.wakeUp();
+    this.repress();
   }
 
   // ---------- 入力 ----------

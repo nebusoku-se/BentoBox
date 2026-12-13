@@ -45,9 +45,10 @@ function cupGeo(square: boolean): THREE.BufferGeometry {
         idx.push(a, b, a + SEG, b, b + SEG, a + SEG);
       }
     }
-    // 底：側面のいちばん下の輪を中心でふさぐ
+    // 底：側面のいちばん下の輪を中心でふさぐ。中央は少し持ち上げる
+    // （箱の床と同じ高さだと、床が透けてちらつく）
     const center = pos.length / 3;
-    pos.push(0, -CUP.h / 2, 0);
+    pos.push(0, -CUP.h / 2 + 0.1, 0);
     for (let k = 0; k < SEG; k++) idx.push(center, (k + 1) % SEG, k);
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
@@ -62,8 +63,8 @@ function cupShapes(square: boolean): ShapeSpec[] {
   const shapes: ShapeSpec[] = [
     {
       kind: 'box',
-      half: [CUP.bottom * 0.75, 0.06, CUP.bottom * 0.75],
-      pos: [0, -CUP.h / 2 + 0.06, 0],
+      half: [CUP.bottom * 0.75, 0.08, CUP.bottom * 0.75],
+      pos: [0, -CUP.h / 2 + 0.08, 0],
     },
   ];
   // 壁は上下 2 段（上に向かって広がる形に合わせる）

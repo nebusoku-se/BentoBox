@@ -391,7 +391,12 @@ export class Puddle {
         const c = a + W;
         const d = c + 1;
         if (!(live[a] || live[b] || live[c] || live[d])) continue;
-        idx.push(a, c, b, b, c, d);
+        // 対角線は、ふちの向きに沿う方で切る（いつも同じ向きだと、斜めのふちが階段になる）
+        const ad = live[a] === live[d] && live[b] !== live[c];
+        const bc = live[b] === live[c] && live[a] !== live[d];
+        const useAD = ad || (!bc && f[a] + f[d] > f[b] + f[c]);
+        if (useAD) idx.push(a, c, d, a, d, b);
+        else idx.push(a, c, b, b, c, d);
       }
     }
     const g = new THREE.BufferGeometry();
