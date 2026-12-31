@@ -23,7 +23,10 @@ function check(page) {
     for (const b of g.world.bodies) {
       if (b.mass > 0 && !known.has(b) && b !== rice) out.push('どこにも属さない体が残っている');
     }
+    // 捨てた食材は「戻す」で戻せるよう、記録に残っていてよい
+    const removed = new Set(g.history.actions.filter((a) => a.kind === 'remove').map((a) => a.p));
     for (const a of g.history.actions) {
+      if (removed.has(a.p)) continue;
       if ((a.kind === 'food' || a.kind === 'move') && !g.placed.includes(a.p) && g.held?.p !== a.p)
         out.push(`記録が、もう無い ${a.p.def.id} を指している`);
     }

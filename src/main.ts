@@ -305,7 +305,7 @@ game.onPlaceDrag = (state) => {
   z.classList.toggle('show', state !== 'none');
   z.classList.toggle('hot', state === 'cancel');
 };
-game.onRemove = () => toast('箱から外しました', 1000);
+game.onRemove = () => toast('箱から外しました（「戻す」で元に戻せます）', 1400);
 
 let lastCount = 0;
 game.onChange = () => {
@@ -365,15 +365,18 @@ $('finish').addEventListener('click', () => finish());
 
 window.addEventListener('keydown', (e) => {
   if (game.mode !== 'play') return;
-  if (e.key === 'r' || e.key === 'R') {
+  // CapsLock 中は大文字で届くので、小文字にそろえて Shift は shiftKey で見る
+  const key = e.key.toLowerCase();
+  const ctrl = e.ctrlKey || e.metaKey;
+  if (key === 'r') {
     game.rotate();
     updateHud();
-  } else if (e.key === 't' || e.key === 'T' || e.key === 'f' || e.key === 'F') {
+  } else if (key === 't' || key === 'f') {
     game.rotateVertical();
     updateHud();
-  } else if ((e.key === 'y' || e.key === 'Z') && (e.ctrlKey || e.metaKey)) game.redo();
-  else if (e.key === 'z' && (e.ctrlKey || e.metaKey)) game.undo();
-  else if (e.key === 'Escape') {
+  } else if (ctrl && (key === 'y' || (key === 'z' && e.shiftKey))) game.redo();
+  else if (ctrl && key === 'z') game.undo();
+  else if (key === 'escape') {
     selectFood(null);
   }
 });

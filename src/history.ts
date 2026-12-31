@@ -15,12 +15,15 @@ export type Move = {
   quat: CANNON.Quaternion;
   others: Pose[];
 };
+/** トレイへ捨てた食材。pos・quat・others は捨てる前（やり直し用の記録では others が捨てた後） */
+type Remove = Omit<Move, 'kind'> & { kind: 'remove' };
 /** 全消し：消す前の食材とソース・履歴をまるごと持っておき、「戻す」で元に戻す */
 type Wipe = { kind: 'reset'; placed: Placed[]; poses: Pose[]; history: Action[] };
 export type Action =
   | { kind: 'food'; p: Placed; others: Pose[] }
   | { kind: 'deco'; def: FoodDef; parts: DecoPart[] }
   | Move
+  | Remove
   | Wipe;
 type RedoItem =
   | {
@@ -34,6 +37,7 @@ type RedoItem =
     }
   | { kind: 'deco'; def: FoodDef; parts: DecoPart[] }
   | Move
+  | Remove
   | { kind: 'reset' };
 
 /** 履歴が Game から借りるもの */
@@ -96,12 +100,6 @@ export class History {
       .map((q) => ({ p: q, pos: q.body.position.clone(), quat: q.body.quaternion.clone() }));
   }
 
-  /** 食材を捨てたとき：その食材の記録を消す */
-  forget(p: Placed): void {
-    this.actions = this.actions.filter((a) => !('p' in a && a.p === p));
-    this.undone = this.undone.filter((a) => !('p' in a && a.p === p));
-  }
-
   /** 箱ごと片づけたとき：ソースの見た目も外して、記録を空にする */
   clear(): void {
     for (const pt of this.decoParts()) pt.parent.remove(pt.mesh);
@@ -119,9 +117,16 @@ export class History {
       this.undone.push({ kind: 'reset' });
     } else if (a.kind === 'move') {
       const after = this.posesExcept(a.p);
-      const back = this.swapMove(a);
       this.applyPoses(a.others);
+      const back = this.swapMove(a);
       this.undone.push({ ...back, others: after });
+    } else if (a.kind === 'remove') {
+      const after = this.posesExcept(a.p);
+      h.placed().push(a.p);
+      h.attach(a.p);
+      this.applyPoses([...a.others, a]);
+      h.wakeAll();
+      this.undone.push({ ...a, others: after });
     } else if (a.kind === 'food') {
       const i = h.placed().indexOf(a.p);
       if (i >= 0) h.placed().splice(i, 1);
@@ -154,9 +159,24 @@ export class History {
     } else if (r.kind === 'move') {
       if (!h.placed().includes(r.p)) return false;
       const before = this.posesExcept(r.p);
-      const back = this.swapMove(r);
       this.applyPoses(r.others);
+      const back = this.swapMove(r);
       this.actions.push({ ...back, others: before });
+    } else if (r.kind === 'remove') {
+      const i = h.placed().indexOf(r.p);
+      if (i < 0) return false;
+      const before = this.posesExcept(r.p);
+      const { position, quaternion } = r.p.body;
+      this.actions.push({
+        ...r,
+        pos: position.clone(),
+        quat: quaternion.clone(),
+        others: before,
+      });
+      h.placed().splice(i, 1);
+      h.detach(r.p);
+      this.applyPoses(r.others);
+      h.wakeAll();
     } else if (r.kind === 'food') {
       if (h.full()) {
         this.undone.push(r);
@@ -166,10 +186,10 @@ export class History {
       this.applyPoses(r.others);
       const np = h.revive(r.def, r.obj, r.pos, r.quat);
       this.actions.push({ kind: 'food', p: np, others: before });
-      // 置き直しの「進む」は、新しく作り直した方を動かす
+      // 置き直し・取り除きの「進む」は、新しく作り直した方に効かせる
       for (const m of this.undone) {
-        if (m.kind === 'move' && m.p === r.p) m.p = np;
-        if (m.kind === 'move' || m.kind === 'food')
+        if ((m.kind === 'move' || m.kind === 'remove') && m.p === r.p) m.p = np;
+        if (m.kind === 'move' || m.kind === 'remove' || m.kind === 'food')
           for (const o of m.others) if (o.p === r.p) o.p = np;
       }
       h.wakeAll();
@@ -218,7 +238,7 @@ export class History {
   }
 
   /** 記録した位置へ戻す（もう箱にない食材は飛ばす） */
-  private applyPoses(poses: Pose[]): void {
+  applyPoses(poses: Pose[]): void {
     for (const { p, pos, quat } of poses) {
       if (!this.host.placed().includes(p)) continue;
       const b = p.body;
@@ -245,6 +265,8 @@ export class History {
     b.quaternion.copy(m.quat);
     b.velocity.setZero();
     b.angularVelocity.setZero();
+    m.p.obj.position.set(m.pos.x, m.pos.y, m.pos.z);
+    m.p.obj.quaternion.set(m.quat.x, m.quat.y, m.quat.z, m.quat.w);
     this.host.wakeAll();
     return back;
   }
