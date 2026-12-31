@@ -14,7 +14,7 @@ import { measureBento } from './measure';
 import { animateLid, LID_TOTAL, type LidAnim } from './lid';
 import { Fx } from './fx';
 import { pressUnder, restoreAll } from './press';
-import { History } from './history';
+import { History, type Pose } from './history';
 
 export type Mode = 'title' | 'play' | 'shoot' | 'result';
 
@@ -95,6 +95,8 @@ export class Game {
     quat: CANNON.Quaternion;
     base: THREE.Quaternion;
     steps: [number, number];
+    /** つまむ直前の、ほかの食材の位置（つまむと上の食材が落ちるので、先に控えておく） */
+    others: Pose[];
   } | null = null;
   /** この押下でつまみ上げた（動かさずに離したら、浮かせたまま待つ） */
   private pickedNow = false;
@@ -663,6 +665,7 @@ export class Game {
     const p = this.placed.find((q) => q.body === this.rayResult.body);
     if (!p) return false;
     const body = p.body;
+    const others = this.history.posesExcept(p);
     const i = this.placed.indexOf(p);
     this.placed.splice(i, 1);
     this.world.removeBody(body);
@@ -679,6 +682,7 @@ export class Game {
       quat: body.quaternion.clone(),
       base,
       steps: [this.yawStep, this.pitchStep],
+      others,
     };
     this.yawStep = 0;
     this.pitchStep = 0;
@@ -724,14 +728,14 @@ export class Game {
       p: h.p,
       pos: h.pos,
       quat: h.quat,
-      others: this.history.posesExcept(h.p),
+      others: h.others,
     });
     this.endHold();
     this.onChange?.();
     return true;
   }
 
-  /** つまむのをやめて、元の位置へそのまま戻す */
+  /** つまむのをやめて、元の位置へそのまま戻す（つまんだ間に落ちた食材も元へ） */
   private putBack(): void {
     const h = this.held;
     if (!h) return;
@@ -744,15 +748,17 @@ export class Game {
     this.placed.push(h.p);
     h.p.obj.position.set(h.pos.x, h.pos.y, h.pos.z);
     h.p.obj.quaternion.set(h.quat.x, h.quat.y, h.quat.z, h.quat.w);
+    this.history.applyPoses(h.others);
     this.endHold();
+    this.wakeAll();
   }
 
-  /** つまんでいた食材を取り除く（下のトレイへ捨てたとき） */
+  /** つまんでいた食材を取り除く（下のトレイへ捨てたとき。「戻す」で元に戻せる） */
   private discardHeld(): void {
     const h = this.held;
     if (!h) return;
     h.p.obj.removeFromParent();
-    this.history.forget(h.p);
+    this.history.record({ kind: 'remove', p: h.p, pos: h.pos, quat: h.quat, others: h.others });
     this.endHold();
     this.wakeAll();
   }
